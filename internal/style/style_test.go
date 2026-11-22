@@ -1,4 +1,4 @@
-package main
+package style
 
 import (
 	"cmp"
@@ -79,12 +79,12 @@ type styleCase struct {
 
 func checkStyle(t *testing.T, tc styleCase) {
 	want := cmp.Or(tc.want, tc.body)
-	out, problems, err := style("p.go", []byte(wrap(tc.body)))
+	out, problems, err := Check("p.go", []byte(wrap(tc.body)))
 	claim.Must(t, err)
 
 	var found []string
 	for _, p := range problems {
-		found = append(found, p.msg)
+		found = append(found, p.Msg)
 	}
 
 	if got := string(out); got != wrap(want) || !slices.Equal(found, tc.problems) {
