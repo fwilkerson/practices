@@ -16,6 +16,9 @@
 // It runs alongside an open GoLand, on a copy of GoLand's settings, so it leaves the IDE's settings alone. It copies
 // the options and the license file goland.key from the last GoLand directory, by name, under
 // ~/Library/Application Support/JetBrains.
+//
+// It keeps Java's temporary files in its own temporary directory, under TMPDIR. Java on macOS ignores TMPDIR, and
+// puts them in /var/folders, which a sandbox may refuse. A sandbox must still let GoLand listen on a Unix socket.
 package main
 
 import (
@@ -74,10 +77,16 @@ func inspect(app, project string) ([]string, error) {
 		return nil, err
 	}
 
+	java := filepath.Join(tmp, "java")
+	if err := os.Mkdir(java, 0o700); err != nil {
+		return nil, err
+	}
+
 	out := filepath.Join(tmp, "out")
 	cmd := exec.Command(filepath.Join(app, "Contents/bin/inspect.sh"), project, filepath.Join(project, ".idea"), out,
 		"-v0", "-format", "json")
-	cmd.Env = append(os.Environ(), "GOLAND_PROPERTIES="+props)
+	options := strings.TrimSpace(os.Getenv("JAVA_TOOL_OPTIONS") + " -Djava.io.tmpdir=" + java)
+	cmd.Env = append(os.Environ(), "GOLAND_PROPERTIES="+props, "JAVA_TOOL_OPTIONS="+options)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, b)
 	}
