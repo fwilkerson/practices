@@ -7,6 +7,7 @@
 //	func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
 //	func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
 //	func TestHealth(t *testing.T) { repotest.Health(t, held) }
+//	func TestAgent(t *testing.T)  { repotest.AgentCheck(t, "go tool layout -l") }
 //
 //	// TestContext holds the words that every session loads.
 //	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }

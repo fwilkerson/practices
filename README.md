@@ -4,14 +4,15 @@ A guide to writing and judging Go code, [guide.md](guide.md), with the commands 
 the rules a tool can count. A project adds this module to its `go.mod`, and `go test` fails where the code breaks one.
 
 ```text
-go.mod tool lines     go tool guide     prints guide.md
-                      go tool health    scores each file from 10 to 1, by six counted rules
-                      go tool style     the rules gofmt leaves out, fixed where it can
-                      go tool size      lines of code, test and comment for each directory
-                      go tool inspect   GoLand's inspections, one line for each finding
+go.mod tool lines     go tool guide        prints guide.md
+                      go tool health       scores each file from 10 to 1, by six counted rules
+                      go tool style        the rules gofmt leaves out, fixed where it can
+                      go tool size         lines of code, test and comment for each directory
+                      go tool inspect      GoLand's inspections, one line for each finding
+                      go tool agentcheck   the rules an agent's last tool call broke, for a Claude Code hook
 
-root test             repotest          one line for each check over the whole repository
-package tests         claim             Holds, Must and Diff, for got/want failures
+root test             repotest             one line for each check over the whole repository
+package tests         claim                Holds, Must and Diff, for got/want failures
 ```
 
 It needs Go 1.27.2 or later. `go doc -all` on each package is its contract.
@@ -28,6 +29,7 @@ That adds the module, and one `tool` line for each command:
 
 ```text
 tool (
+	github.com/fwilkerson/practices/cmd/agentcheck
 	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
 	github.com/fwilkerson/practices/cmd/inspect
@@ -142,6 +144,24 @@ func TestFacts(t *testing.T) {
 The project keeps a copy of the guide, so its reviewers and agents read the rules by a path. Write it with
 `go tool guide > docs/guide.md`, and run that again after each upgrade of this module. `repotest.Guide` fails until
 you do.
+
+## Check an agent's changes
+
+Claude Code runs `go tool agentcheck` as a hook, before and after each tool call that can change a file, and when a
+session would stop. After a call, it reports the style rules that the Go files the call changed now break:
+
+```text
+order/order.go:10: a sentence in this comment has more than 20 words
+```
+
+It finds an edit that a shell command made, or one in another worktree of the module, and changes nothing. The
+problems that `go tool style` fixes wait for the stop. A project adds its own checks, each run on the changed files:
+
+```go
+func TestAgent(t *testing.T) { repotest.AgentCheck(t, "go tool layout -l") }
+```
+
+`repotest.AgentCheck` fails while `.claude/settings.json` lacks the hook entries, and prints them to paste.
 
 ## Check a result in a test
 
