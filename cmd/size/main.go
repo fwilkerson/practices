@@ -1,11 +1,11 @@
 // Command size counts the lines of Go under each directory it is given, or the working directory:
 //
 //	$ go tool size .
-//	        code   fake   test  bench  comment  test%  comment%
-//	docs       0      0      0      0        0      -         -
-//	order     15      0     13      0        3    86%       10%
-//	*.go       0      0     12      0        1      -        8%
-//	.         15      0     25      0        4   166%       10%
+//	        code   fake   test  bench  generated  comment  test%  comment%
+//	docs       0      0      0      0          0        0      -         -
+//	order     15      0     13      0          0        3    86%       10%
+//	*.go       0      0     12      0          0        1      -        8%
+//	.         15      0     25      0          0        4   166%       10%
 //
 // It prints a row for each subdirectory, a row for the directory's own files, and the directory's total. Given more
 // than one directory, it adds a row for the total of all. Run it again on a large row to see inside it, such as
@@ -13,15 +13,17 @@
 //
 // It skips the directories that ./... skips: testdata, vendor, and each name that starts with . or _. It classifies
 // each line as cloc does. A line with any code is code, and a line with only a comment is comment. Each line of code
-// goes in one of four columns:
+// goes in one of five columns:
 //
+//   - generated counts the files that a program wrote, and their comment lines too. A line above the package clause
+//     of such a file matches the pattern at https://go.dev/s/generatedcode.
 //   - bench counts the files whose name ends in _bench_test.go, which hold the benchmarks.
 //   - test counts the other _test.go files, and the files of a directory whose name ends in test, such as repotest.
 //   - fake counts each fake.go, which stands in for an outside system when a program runs locally.
 //   - code counts the rest.
 //
-// The comment column counts the comment lines of every file. An example_test.go file is documentation, checked when
-// the tests run, so its lines of code count as comment too.
+// The comment column counts the comment lines of every other file. An example_test.go file is documentation,
+// checked when the tests run, so its lines of code count as comment too.
 //
 // test% is test lines per 100 code lines. comment% is comment lines per 100 lines of code, fake, test and bench.
 package main
@@ -37,10 +39,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 type count struct {
-	code, fake, test, bench, comment int
+	code, fake, test, bench, generated, comment int
 }
 
 func (c *count) add(o count) {
@@ -48,6 +52,7 @@ func (c *count) add(o count) {
 	c.fake += o.fake
 	c.test += o.test
 	c.bench += o.bench
+	c.generated += o.generated
 	c.comment += o.comment
 }
 
@@ -156,8 +161,11 @@ func file(path string) (count, error) {
 	}
 
 	c, err := lines(src)
-	if err != nil {
+	switch {
+	case err != nil:
 		return count{}, fmt.Errorf("%s: %w", path, err)
+	case style.Generated(src):
+		return count{generated: c.code + c.comment}, nil
 	}
 
 	return codeToColumn(c, path), nil
@@ -247,16 +255,16 @@ func report(rows []row) {
 		width = max(width, len(r.name))
 	}
 
-	format := "%-*s %6v %6v %6v %6v %8v %6v %9v\n"
+	format := "%-*s %6v %6v %6v %6v %10v %8v %6v %9v\n"
 
-	fmt.Printf(format, width, "", "code", "fake", "test", "bench", "comment", "test%", "comment%")
+	fmt.Printf(format, width, "", "code", "fake", "test", "bench", "generated", "comment", "test%", "comment%")
 	for _, r := range rows {
 		if r.name == "" {
 			fmt.Println()
 			continue
 		}
 
-		fmt.Printf(format, width, r.name, r.code, r.fake, r.test, r.bench, r.comment,
+		fmt.Printf(format, width, r.name, r.code, r.fake, r.test, r.bench, r.generated, r.comment,
 			percent(r.test, r.code), percent(r.comment, r.code+r.fake+r.test+r.bench))
 	}
 }

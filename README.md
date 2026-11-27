@@ -74,11 +74,11 @@ $ go tool style .
 order/order.go:10: a sentence in this comment has more than 20 words
 
 $ go tool size .
-        code   fake   test  bench  comment  test%  comment%
-docs       0      0      0      0        0      -         -
-order     15      0     13      0        3    86%       10%
-*.go       0      0     12      0        1      -        8%
-.         15      0     25      0        4   166%       10%
+        code   fake   test  bench  generated  comment  test%  comment%
+docs       0      0      0      0          0        0      -         -
+order     15      0     13      0          0        3    86%       10%
+*.go       0      0     12      0          0        1      -        8%
+.         15      0     25      0          0        4   166%       10%
 
 $ go tool inspect
 .../shop/order/order.go:11: Unused function <code>Total</code> (GoUnusedExportedFunction)

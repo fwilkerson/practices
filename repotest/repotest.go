@@ -73,7 +73,8 @@ func Guide(t testing.TB, path string) {
 
 // Health fails t when a file's score from go tool health differs from its score in held. held maps each file that
 // scores under 10 to its score, so a file that held omits must score 10. A key is the path that go tool health
-// prints, such as "order/order.go". Its message names the fix.
+// prints, such as "order/order.go". go tool health skips a generated file, so held never names one. Its message names
+// the fix.
 func Health(t testing.TB, held map[string]string) {
 	t.Helper()
 	out, err := exec.Command("go", "tool", "health", ".").CombinedOutput()

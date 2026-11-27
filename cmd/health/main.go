@@ -19,8 +19,10 @@
 // loses two, such as 10 parameters. A duplicate or a pass-through costs one point.
 //
 // The command reads the directory it is given, or the working directory. It scores test files too. It skips the
-// directories that ./... skips: testdata, vendor, and each name that starts with . or _. A duplicate is reported at
-// the later body, with files read in the order of their paths. A line of code holds more than a comment.
+// directories that ./... skips: testdata, vendor, and each name that starts with . or _. It skips a generated file,
+// which no person edits. A line above the package clause of such a file matches the pattern at
+// https://go.dev/s/generatedcode. A duplicate is reported at the later body, with files read in the order of their
+// paths. A line of code holds more than a comment.
 //
 // Cognitive complexity is SonarSource's measure: each break in the flow costs 1, plus 1 for each level it is nested.
 // A reader takes a switch one case at a time. So a switch costs 1 plus its costliest case, where SonarSource adds up
@@ -36,14 +38,13 @@ import (
 	"go/scanner"
 	"go/token"
 	"hash/fnv"
-	"io/fs"
 	"iter"
 	"log"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
+
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 const (
@@ -89,25 +90,11 @@ func main() {
 	}
 }
 
-// check returns each failure in the Go files under root, file by file in the order of their paths.
+// check returns each failure in the Go files under root that a person wrote, in the order of their paths.
 func check(root string) ([]failure, error) {
 	var failures []failure
 	seen := map[uint64]string{}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case d.IsDir():
-			return skipped(root, path)
-		case !strings.HasSuffix(path, ".go"):
-			return nil
-		}
-
-		src, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-
+	err := style.Walk(root, func(path string, src []byte) error {
 		found, err := checkFile(path, src, seen)
 		failures = append(failures, found...)
 
@@ -115,17 +102,6 @@ func check(root string) ([]failure, error) {
 	})
 
 	return failures, err
-}
-
-// skipped returns filepath.SkipDir for a directory at path that ./... leaves out. It never leaves out root.
-func skipped(root, path string) error {
-	dir := filepath.Base(path)
-	leftOut := strings.HasPrefix(dir, ".") || strings.HasPrefix(dir, "_") || dir == "testdata" || dir == "vendor"
-	if leftOut && path != root {
-		return filepath.SkipDir
-	}
-
-	return nil
 }
 
 // checkFile returns each failure in the file at path, which holds src. seen maps the shape of each body checked so

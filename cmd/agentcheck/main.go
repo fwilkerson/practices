@@ -7,7 +7,8 @@
 //
 // Before a call, it saves a checksum of each Go file that differs from HEAD, in each checkout within reach. After
 // the call, it checks each Go file whose checksum changed, by the rules of go tool style. So it checks an edit that
-// a shell command made too. It leaves out the problems that go tool style fixes, for the check at a stop.
+// a shell command made too. It leaves out the problems that go tool style fixes, for the check at a stop. It leaves
+// out a generated file, as go tool style does.
 //
 // A call reaches the checkout of the file it names and of its working directory. Its command also reaches each
 // directory it enters with cd or -C. A checkout counts when its go.mod names the module that agentcheck runs in. A
@@ -193,7 +194,7 @@ func touched(top string, snap snapshot) ([]string, error) {
 // atStop reports every problem in the Go files of project, and what each of checks lists there.
 func atStop(project string, checks []string) (string, error) {
 	var files []string
-	err := style.Walk(project, func(path string) error {
+	err := style.Walk(project, func(path string, _ []byte) error {
 		files = append(files, path)
 		return nil
 	})
@@ -212,12 +213,16 @@ func atStop(project string, checks []string) (string, error) {
 }
 
 // problems writes a line to report for each problem in files, each named relative to project when it sits there. It
-// leaves out the problems that go tool style fixes, unless all is true.
+// leaves out a generated file, and the problems that go tool style fixes, unless all is true.
 func problems(report *strings.Builder, project string, files []string, all bool) error {
 	for _, f := range files {
 		src, err := os.ReadFile(f)
 		if err != nil {
 			return err
+		}
+
+		if style.Generated(src) {
+			continue
 		}
 
 		_, found, err := style.Check(f, src)

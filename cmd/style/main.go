@@ -26,7 +26,8 @@
 // read.
 //
 // It reads each directory it is given, or the working directory. It skips the directories that ./... skips:
-// testdata, vendor, and each name that starts with . or _.
+// testdata, vendor, and each name that starts with . or _. It skips a generated file too, so it never rewrites one.
+// A line above the package clause of such a file matches the pattern at https://go.dev/s/generatedcode.
 //
 // Where to break a long run of statements into steps is still the writer's call.
 package main
@@ -50,8 +51,8 @@ func main() {
 
 	wrong := false
 	for _, root := range roots {
-		err := style.Walk(root, func(path string) error {
-			printed, err := fix(path, *list)
+		err := style.Walk(root, func(path string, src []byte) error {
+			printed, err := fix(path, src, *list)
 			wrong = wrong || printed
 
 			return err
@@ -66,14 +67,9 @@ func main() {
 	}
 }
 
-// fix writes the file at path styled, and prints each problem it cannot fix. With list, it prints every problem and
-// writes nothing. It reports whether it printed any.
-func fix(path string, list bool) (bool, error) {
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return false, err
-	}
-
+// fix writes the file at path, which holds src, styled. It prints each problem it cannot fix. With list, it prints
+// every problem and writes nothing. It reports whether it printed any.
+func fix(path string, src []byte, list bool) (bool, error) {
 	out, problems, err := style.Check(path, src)
 	if err != nil {
 		return false, err
