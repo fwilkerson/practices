@@ -155,7 +155,10 @@ order/order.go:10: a sentence in this comment has more than 20 words
 ```
 
 It finds an edit that a shell command made, or one in another worktree of the module, and changes nothing. The
-problems that `go tool style` fixes wait for the stop. A project adds its own checks, each run on the changed files:
+problems that `go tool style` fixes wait for the stop. An agent that wants to check its fix runs the same command by
+hand. With no hook, `agentcheck` reads no event, and checks the whole module as at a stop.
+
+A project adds its own checks, each run on the changed files:
 
 ```go
 func TestAgent(t *testing.T) { repotest.AgentCheck(t, "go tool layout -l") }

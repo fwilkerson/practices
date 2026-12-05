@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/fwilkerson/practices/claim"
 )
@@ -120,6 +122,37 @@ func TestAtStop(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) { tc.run(t) })
+	}
+}
+
+// TestByHand holds what agentcheck does when no hook runs it. It reads nothing from standard input, which a shell may
+// leave open. It checks the module of the working directory as at a stop.
+func TestByHand(t *testing.T) {
+	t.Parallel()
+	r := setUp(t)
+	put(t, filepath.Join(r.project, "order.go"), noBlank)
+	put(t, filepath.Join(r.project, "cart", "cart.go"), "package cart\n")
+
+	in, err := event(false, iotest.ErrReader(errors.New("agentcheck read standard input")))
+	claim.Must(t, err)
+	got, err := run(in, moduleRoot(filepath.Join(r.project, "cart")), nil)
+	claim.Must(t, err)
+	if want := "order.go:7: a blank line follows"; !strings.Contains(got, want) {
+		t.Errorf("by hand, got %q, want %q", got, want)
+	}
+}
+
+// TestHookEvent holds that a hook's run reads its event from standard input, and fails when none is there.
+func TestHookEvent(t *testing.T) {
+	t.Parallel()
+	in, err := event(true, strings.NewReader(`{"hook_event_name": "PreToolUse", "tool_use_id": "t1"}`))
+	claim.Must(t, err)
+	if !claim.Holds(in.Event == "PreToolUse", in.Call == "t1") {
+		t.Errorf("event = %+v; want the PreToolUse of call t1", in)
+	}
+
+	if _, err := event(true, strings.NewReader("")); err == nil {
+		t.Error("a hook's run with no event returned no error")
 	}
 }
 

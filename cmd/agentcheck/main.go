@@ -26,6 +26,15 @@
 // agentcheck exits 2 when it reports a problem, and Claude Code shows the agent what it printed. It keeps a call's
 // checksums in a file in $TMPDIR until the call ends. repotest.AgentCheck holds .claude/settings.json to the entries
 // that run it.
+//
+// An agent or a developer runs the same command by hand, to check a fix before the next hook does:
+//
+//	$ go tool agentcheck -- 'go tool layout -l'
+//	order/order.go:10: a sentence in this comment has more than 20 words
+//
+// By hand, agentcheck reads no event. It checks the module of the working directory as at a stop, and exits 1 when
+// it reports a problem. Claude Code sets CLAUDE_PROJECT_DIR for a hook's command and for no other command. So
+// agentcheck waits for an event on standard input only while that variable is set.
 package main
 
 import (
@@ -35,6 +44,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"maps"
@@ -68,11 +78,15 @@ type snapshot struct {
 	Sums  map[string]string
 }
 
+// hookEnv names the variable that Claude Code sets for a hook's command, and for no other command it runs.
+const hookEnv = "CLAUDE_PROJECT_DIR"
+
 func main() {
 	log.SetFlags(0)
 	flag.Parse()
-	var in input
-	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
+	hooked := os.Getenv(hookEnv) != ""
+	in, err := event(hooked, os.Stdin)
+	if err != nil {
 		log.Fatal(err)
 	}
 
@@ -86,6 +100,12 @@ func main() {
 		log.Fatal(err)
 	}
 
+	// A hook's command enters the project first. By hand, the working directory may be any directory of the module.
+	failed := 2
+	if !hooked {
+		project, failed = moduleRoot(project), 1
+	}
+
 	report, err := run(in, project, flag.Args())
 	if err != nil {
 		log.Fatal(err)
@@ -93,7 +113,34 @@ func main() {
 
 	if report != "" {
 		fmt.Fprint(os.Stderr, report)
-		os.Exit(2)
+		os.Exit(failed)
+	}
+}
+
+// event returns the event that Claude Code wrote to stdin for a hook. By hand, when hooked is false, nothing writes
+// an event, and stdin may stay open. So event reads nothing then, and returns a stop, which checks the repository.
+func event(hooked bool, stdin io.Reader) (input, error) {
+	in := input{Event: "Stop"}
+	if hooked {
+		in = input{}
+		if err := json.NewDecoder(stdin).Decode(&in); err != nil {
+			return input{}, fmt.Errorf("reading the hook's event from standard input: %w", err)
+		}
+	}
+
+	return in, nil
+}
+
+// moduleRoot returns dir, or its nearest parent that holds a go.mod. It returns dir when none does.
+func moduleRoot(dir string) string {
+	for root := dir; ; root = filepath.Dir(root) {
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+			return root
+		}
+
+		if filepath.Dir(root) == root {
+			return dir
+		}
 	}
 }
 
