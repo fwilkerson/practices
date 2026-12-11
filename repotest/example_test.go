@@ -19,7 +19,7 @@ func (report) Error(args ...any) { fmt.Println(args...) }
 func (report) Fatal(args ...any) { fmt.Println(args...) }
 
 // Example checks a scratch repository whose README names a method that order.go never declares, and links to a
-// missing file.
+// missing file. Its package doc states a limit that the code no longer holds.
 func Example() {
 	repo, err := os.MkdirTemp("", "repo")
 	if err != nil {
@@ -32,7 +32,7 @@ func Example() {
 		log.Fatal(err)
 	}
 
-	code := "package order\n\ntype Order struct{ Total int }\n"
+	code := "// Package order holds at most 3 lines.\npackage order\n\ntype Order struct{ Total int }\n"
 	readme := "# Order\n\nAn `Order` holds its `Order.Total`, and `Order.Refund` pays it back.\n" +
 		"[The guide](docs/guide.md) says how.\n"
 	err = errors.Join(
@@ -48,7 +48,11 @@ func Example() {
 	defer func() { _ = os.Chdir(back) }()
 	repotest.Names(report{}, "README.md")
 	repotest.Links(report{}, "README.md")
+
+	const lines = 4
+	repotest.Facts(report{}, map[string]bool{"at most 3 lines": lines == 3})
 	// Output:
 	// README.md:3: `Order.Refund` names nothing in this repository. Fix it, or write it in words.
 	// README.md:4: the link to docs/guide.md names no file. Fix the path, or drop the link.
+	// the package doc says "at most 3 lines", which the code no longer holds. Change the doc and its row together.
 }

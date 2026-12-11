@@ -108,6 +108,8 @@ func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
+func TestDead(t *testing.T)   { repotest.Dead(t) }
+func TestParams(t *testing.T) { repotest.Params(t) }
 
 // held is the score of each file under 10. Each stays until its failures are fixed.
 var held = map[string]string{}
@@ -131,6 +133,11 @@ $ go test .
 
 `repotest.Style` and `repotest.Health` run the commands, so they need the `tool` lines above. `repotest.Context` caps
 the words of a file that every Claude Code session loads, such as `CLAUDE.md`.
+
+`repotest.Dead` and `repotest.Params` run two tools of other modules, `deadcode` and `unparam`. Each fails on a func
+that nothing reaches, or on a parameter or result that no call needs. Where `go.mod` lacks a tool, the failure names
+the `go get -tool` command that adds it. In a module that others import, `repotest.Dead` also lists a func that only
+they call, until a test or an Example calls it.
 
 `repotest.Facts` is the one check a package's own test calls. It holds each number the package doc states to the
 code, so a doc that says "waits 10 s" fails its test when the constant moves:

@@ -1,6 +1,8 @@
 package repotest
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
@@ -60,3 +62,28 @@ func TestHeavyContext(t *testing.T) {
 		t.Errorf("heavyContext's problems differ (-want +got):\n%s", diff)
 	}
 }
+
+// TestContext runs Context as a root test does, in the directory that holds the file it limits.
+func TestContext(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "CLAUDE.md", "one two three\n")
+	t.Chdir(root)
+
+	var got recorder
+	Context(&got, map[string]int{"CLAUDE.md": 2})
+
+	if len(got.lines) != 1 || !strings.HasPrefix(got.lines[0], "CLAUDE.md holds 3 words, over 2.") {
+		t.Errorf("Context reported %q, want one problem for CLAUDE.md", got.lines)
+	}
+}
+
+// recorder is a testing.TB that keeps each failure, for a test of what a check reports.
+type recorder struct {
+	testing.TB
+
+	lines []string
+}
+
+func (*recorder) Helper() {}
+
+func (r *recorder) Error(args ...any) { r.lines = append(r.lines, fmt.Sprint(args...)) }

@@ -7,6 +7,8 @@
 //	func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
 //	func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
 //	func TestHealth(t *testing.T) { repotest.Health(t, held) }
+//	func TestDead(t *testing.T)   { repotest.Dead(t) }
+//	func TestParams(t *testing.T) { repotest.Params(t) }
 //	func TestAgent(t *testing.T)  { repotest.AgentCheck(t, "go tool layout -l") }
 //
 //	// TestContext holds the words that every session loads.
@@ -17,7 +19,9 @@
 //
 // Each test reads the working directory, which go test sets to the test's own directory. So the test file sits at
 // the repository's root. [Style] and [Health] run this module's commands with go tool, so the project's go.mod
-// names both in its tool lines.
+// names both in its tool lines. [Dead] and [Params] run two tools of other modules the same way:
+// golang.org/x/tools/cmd/deadcode and mvdan.cc/unparam. Where go.mod lacks one, the failure names the command that
+// adds it.
 //
 // [Facts] is the one check a package's own test calls. It holds each number the package doc states to the code:
 //
@@ -33,6 +37,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices"
@@ -92,6 +97,37 @@ func Health(t testing.TB, held map[string]string) {
 	if diff := claim.Diff(held, got); diff != "" {
 		t.Errorf("go tool health's scores differ (-held +got):\n%s\n%s\nThe code changed, so fix the code, or bring "+
 			"the rule to the repository's owner. Never raise a held score by hand.", diff, out)
+	}
+}
+
+// Dead fails t on a func that no command and no test of the module reaches. deadcode -test lists each one. A func
+// that only another module calls is listed too, until a test or an Example calls it. Its message names the fix.
+func Dead(t testing.TB) {
+	t.Helper()
+	listed(t, "Delete each func, or call it from a test.", "golang.org/x/tools/cmd/deadcode", "-test", "./...")
+}
+
+// Params fails t on a parameter that its func never reads, or that every call gives the same value. It fails too on
+// a result that no call reads, or that is always the same value. unparam lists each one. Its message names the fix.
+func Params(t testing.TB) {
+	t.Helper()
+	listed(t, "Drop each parameter or result, or use it.", "mvdan.cc/unparam", "./...")
+}
+
+// listed runs the tool at the import path tool with go tool, and fails t when it prints a line. deadcode exits 0 on
+// a finding, so its exit status shows nothing. t's error holds those lines, then fix, which says how to clear a
+// finding. Where go.mod names no such tool, the error names the command that adds it.
+func listed(t testing.TB, fix, tool string, args ...string) {
+	t.Helper()
+	out, err := exec.Command("go", append([]string{"tool", tool}, args...)...).CombinedOutput()
+
+	switch {
+	case strings.Contains(string(out), "no such tool"):
+		t.Errorf("%sRun go get -tool %s to add it.", out, tool)
+	case len(out) > 0:
+		t.Errorf("%s%s", out, fix)
+	case err != nil:
+		t.Errorf("go tool %s: %v", tool, err)
 	}
 }
 

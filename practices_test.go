@@ -14,3 +14,5 @@ func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, nil) }
 func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
+func TestDead(t *testing.T)   { repotest.Dead(t) }
+func TestParams(t *testing.T) { repotest.Params(t) }
