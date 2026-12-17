@@ -26,7 +26,9 @@ Run `adopt` at the root of a Go module:
 ```text
 $ go run github.com/fwilkerson/practices/cmd/adopt@latest
 wrote style_test.go
+wrote arch_test.go
 wrote README.md
+wrote docs/practices.md
 wrote docs/guide.md
 wrote .claude/agents/prose.md
 wrote CLAUDE.md
@@ -48,7 +50,16 @@ tool (
 )
 ```
 
-The sections below say what each file does. Run `adopt` again at any time: it writes only what is missing or behind.
+The sections below say what each file does. `docs/practices.md` starts with no rule, for the ones your project adds to
+the guide.
+
+After an upgrade of this module, run `adopt` again, at the version your `go.mod` names. It writes only what is missing
+or behind, and prints each new check that your root tests do not call:
+
+```sh
+go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
+```
+
 It leaves out `inspect`, which needs a licensed GoLand. To add it, run
 `go get -tool github.com/fwilkerson/practices/cmd/inspect`.
 
@@ -105,7 +116,7 @@ lines in place, and lists what it left. Inspect runs on macOS alone, and needs a
 
 ## Hold the repository to them
 
-`style_test.go`, at the repository's root, calls each check of [`repotest`](repotest) in a line:
+`style_test.go`, at the repository's root, calls most checks of [`repotest`](repotest), each in a line:
 
 ```go
 package shop_test
@@ -120,8 +131,8 @@ func TestStyle(t *testing.T)  { repotest.Style(t) }
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
-func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
-func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
+func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
+func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
 func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
@@ -155,6 +166,19 @@ that nothing reaches, or on a parameter or result that no call needs. Where `go.
 the `go get -tool` command that adds it. In a module that others import, `repotest.Dead` also lists a func that only
 they call, until a test or an Example calls it.
 
+`arch_test.go` is for the rules that only your project has, such as which package may import which. It starts with one
+check, `repotest.Outside`, which fails on an import of a module that the table does not list for the package. So someone
+writes a row for each new dependency, with a reason:
+
+```go
+func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
+
+var outside = map[string][]string{
+	// The standard library has no WebSocket.
+	"feed": {"github.com/coder/websocket"},
+}
+```
+
 `repotest.Facts` is the one check a package's own test calls. It holds each number the package doc states to the
 code, so a doc that says "waits 10 s" fails its test when the constant moves:
 
@@ -165,8 +189,8 @@ func TestFacts(t *testing.T) {
 ```
 
 The project keeps a copy of the guide, so its reviewers and agents read the rules by a path. The `CLAUDE.md` that
-`adopt` writes tells agents to read it before they write Go code. Where the project has a `CLAUDE.md` that does not name
-the copy, `adopt` leaves that file alone and asks for such a line. Write the copy with
+`adopt` writes tells agents to read it, and `docs/practices.md`, before they write Go code. Where the project has a
+`CLAUDE.md` that does not name the copy, `adopt` leaves that file alone and asks for such a line. Write the copy with
 `go tool guide > docs/guide.md`, and run that again after each upgrade of this module. `repotest.Guide` fails until
 you do.
 
@@ -178,12 +202,8 @@ a file.
 
 Every project gets the same text, down to a comment line that says so. Write your own rules below that line, under
 "This project", such as the words your project gives a meaning, or other text to judge. In a root test,
-`repotest.ProseAgent` fails when the text above the line is behind the version your `go.mod` names. Run `adopt` at that
-version to bring it up to date. `adopt` keeps your rules:
-
-```sh
-go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
-```
+`repotest.ProseAgent` fails when the text above the line is behind the version your `go.mod` names. `adopt` brings it
+up to date, and keeps your rules.
 
 ## Check an agent's changes
 

@@ -19,7 +19,8 @@ import (
 func TestAdopt(t *testing.T) {
 	t.Parallel()
 	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
-	want := "wrote style_test.go\nwrote README.md\nwrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
+	want := "wrote style_test.go\nwrote arch_test.go\nwrote README.md\nwrote docs/practices.md\n" +
+		"wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
 		"wrote CLAUDE.md\nwrote .claude/settings.json\n" + last
 	if diff := claim.Diff(want, adopt(t, root)); diff != "" {
 		t.Errorf("the first run's output differs (-want +got):\n%s", diff)
@@ -48,9 +49,11 @@ func TestAdoptKeeps(t *testing.T) {
 	t.Parallel()
 	const own = "cd x && go tool agentcheck -- 'go tool layout'"
 	kept := map[string]string{
-		"CLAUDE.md":     "# Shop\n\nOurs.\n",
-		"README.md":     "# Shop\n\nOurs.\n",
-		"rules_test.go": "package shop_test\n\nimport _ \"" + module + "/repotest\"\n",
+		"CLAUDE.md":         "# Shop\n\nOurs.\n",
+		"README.md":         "# Shop\n\nOurs.\n",
+		"docs/practices.md": "# Practices\n\nOurs.\n",
+		"rules_test.go": strings.ReplaceAll(fmt.Sprintf(testSource, "shop"),
+			"func TestProse(t *testing.T)  { repotest.ProseAgent(t) }\n", ""),
 	}
 	root := scratch(t, kept)
 	write(t, root, ".claude/settings.json",
@@ -58,7 +61,10 @@ func TestAdoptKeeps(t *testing.T) {
 
 	want := "wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
 		"tell agents in CLAUDE.md to read docs/guide.md before they write Go code\n" +
-		"wrote .claude/settings.json\n" + last
+		"wrote .claude/settings.json\n" +
+		"no root test calls repotest.ProseAgent: add it as go doc " + module + "/repotest shows\n" +
+		"no root test calls repotest.Outside: add it as go doc " + module + "/repotest shows\n" +
+		last
 	if diff := claim.Diff(want, adopt(t, root)); diff != "" {
 		t.Errorf("the output differs (-want +got):\n%s", diff)
 	}
@@ -133,6 +139,10 @@ func TestAdoptRefuses(t *testing.T) {
 				"shop.go": "package shop\n\nimport _ \"example.com/gone\"\n"},
 			want: "go mod tidy: ",
 		},
+		"a go.mod that requires another version": {
+			files: map[string]string{"go.mod": "module shop\n\nrequire " + module + " v0.7.0\n"},
+			want:  "requires " + module + " v0.7.0, and this adopt is of v0.9.0: run go run -mod=mod ",
+		},
 		"another root test": {
 			files: map[string]string{"go.mod": "module shop\n", "style_test.go": "package shop\n"},
 			want:  "style_test.go calls no check",
@@ -146,7 +156,7 @@ func TestAdoptRefuses(t *testing.T) {
 			}
 
 			var out strings.Builder
-			err := project{root: root, out: &out}.adopt()
+			err := project{root: root, out: &out, version: "v0.9.0"}.adopt()
 			if got := fmt.Sprint(err); !strings.Contains(got, tc.want) {
 				t.Errorf("adopt = %s, want %q", got, tc.want)
 			}
@@ -185,8 +195,36 @@ func TestWorkspace(t *testing.T) {
 		t.Errorf("name = %s, %v; want beta", name, err)
 	}
 
-	if beta.requires() {
-		t.Error("requires = true for a module whose workspace alone requires this one")
+	if version, err := beta.required(); err != nil || version != "" {
+		t.Errorf("required = %s, %v for a module whose workspace alone requires this one", version, err)
+	}
+}
+
+// TestAdoptArch adopts a module with an arch_test.go of its own, which adopt leaves as it is.
+func TestAdoptArch(t *testing.T) {
+	t.Parallel()
+	const own = "package main\n"
+	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", archFile: own})
+	out := adopt(t, root)
+	got := read(t, root, archFile)
+	if !claim.Holds(got == own, strings.Contains(out, "no root test calls repotest.Outside: ")) {
+		t.Errorf("adopt left arch_test.go as %q, and said:\n%s\nwant it kept, and TestOutside named", got, out)
+	}
+}
+
+// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. TestAdoptRefuses holds the one it refuses.
+func TestOtherVersion(t *testing.T) {
+	t.Parallel()
+	for name, mod := range map[string]string{
+		"none of this module": "module shop\n",
+		"adopt's own version": "module shop\n\nrequire " + module + " v0.9.0\n",
+		"a replaced module":   scratchMod(t),
+	} {
+		root := t.TempDir()
+		write(t, root, "go.mod", mod)
+		if err := (project{root: root, version: "v0.9.0"}).otherVersion(); err != nil {
+			t.Errorf("a go.mod that requires %s: %v, want no refusal", name, err)
+		}
 	}
 }
 

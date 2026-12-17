@@ -12,6 +12,10 @@
 //	func TestParams(t *testing.T) { repotest.Params(t) }
 //	func TestAgent(t *testing.T)  { repotest.AgentCheck(t, "go tool layout -l") }
 //
+//	// outside lists the modules that each package may import.
+//	func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
+//	var outside = map[string][]string{"internal/feed": {"github.com/coder/websocket"}}
+//
 //	// TestContext holds the words that every session loads.
 //	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }
 //

@@ -1,0 +1,60 @@
+package repotest
+
+import (
+	"testing"
+
+	"github.com/fwilkerson/practices/claim"
+)
+
+// TestUnlisted plants a module whose packages import each kind of path, and reads which imports no row lists. Each
+// outside module is a directory of the scratch repository, so go list fetches nothing.
+func TestUnlisted(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "go.mod", `module example.com/shop
+
+go 1.27
+
+require (
+	example.com/log v0.0.0
+	example.com/logger v0.0.0
+	nodot v0.0.0
+	github.com/fwilkerson/practices v0.0.0
+)
+
+replace (
+	example.com/log => ./mods/log
+	example.com/logger => ./mods/logger
+	nodot => ./mods/nodot
+	github.com/fwilkerson/practices => ./mods/practices
+)
+`)
+	for dir, module := range map[string]string{"log": "example.com/log", "logger": "example.com/logger",
+		"nodot": "nodot", "practices": "github.com/fwilkerson/practices"} {
+		write(t, root, "mods/"+dir+"/go.mod", "module "+module+"\n\ngo 1.27\n")
+		write(t, root, "mods/"+dir+"/sub/sub.go", "package sub\n")
+	}
+
+	write(t, root, "shop.go", "package shop\n\nimport (\n\t_ \"fmt\"\n\t_ \"example.com/shop/cart\"\n"+
+		"\t_ \"example.com/logger/sub\"\n\t_ \"nodot/sub\"\n)\n")
+	write(t, root, "cart/cart.go", "package cart\n\nimport (\n\t_ \"example.com/log/sub\"\n"+
+		"\t_ \"example.com/logger/sub\"\n\t_ \"github.com/fwilkerson/practices/sub\"\n)\n")
+	write(t, root, "cart/cart_test.go", "package cart\n\nimport (\n\t_ \"example.com/logger/sub\"\n"+
+		"\t_ \"github.com/fwilkerson/practices/sub\"\n)\n")
+	write(t, root, "till/till_test.go", "package till\n\nimport (\n\t_ \"example.com/log/sub\"\n"+
+		"\t_ \"github.com/fwilkerson/practices/sub\"\n)\n")
+
+	got, err := unlisted(root, map[string][]string{".": {"example.com/logger"}, "cart": {"example.com/log"}})
+	claim.Must(t, err)
+
+	const fix = ": use the standard library, or list the module for "
+	const end = " in outside, with the reason in a comment above it."
+	want := []string{
+		"example.com/shop imports nodot/sub" + fix + `"."` + end,
+		"example.com/shop/cart imports example.com/logger/sub" + fix + `"cart"` + end,
+		"example.com/shop/cart imports github.com/fwilkerson/practices/sub" + fix + `"cart"` + end,
+		"example.com/shop/till imports example.com/log/sub" + fix + `"till"` + end,
+	}
+	if diff := claim.Diff(want, got); diff != "" {
+		t.Errorf("unlisted's problems differ (-want +got):\n%s", diff)
+	}
+}
