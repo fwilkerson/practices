@@ -4,6 +4,7 @@
 //	wrote style_test.go
 //	wrote README.md
 //	wrote docs/guide.md
+//	wrote CLAUDE.md
 //	wrote .claude/settings.json
 //	run go test . at the root, and fix what it finds
 //
@@ -12,18 +13,20 @@
 //   - go.mod: this module, and a tool line for each command that repotest or a hook runs
 //   - style_test.go: a root test that calls each check of repotest
 //   - docs/guide.md: the guide, as go tool guide prints it
+//   - CLAUDE.md: a line that tells agents to read the guide, where the module had no such file
 //   - .claude/settings.json: the hook entries that run go tool agentcheck
 //   - README.md: a title alone, since the root test reads the file
 //
 // Run it again at any time. It writes a file only where that file is missing or behind, and names each one it wrote. It
-// never changes a README.md, or a root test that calls repotest. A hook event that runs agentcheck stays as it is. The
+// never changes a README.md, a CLAUDE.md, or a root test that calls repotest. Where a CLAUDE.md of the project's own
+// does not name docs/guide.md, adopt asks for a line that does. A hook event that runs agentcheck stays as it is. The
 // other settings stay too, with their keys sorted. Where go.mod already requires this module, its version stays. go
 // get raises a go line older than this module's, and go mod tidy tidies the rest. In a module that vendors, adopt runs
 // go mod vendor too.
 //
-// It refuses a directory with no go.mod, and settings it cannot read. It refuses a style_test.go that calls no
-// repotest, and a docs/guide.md that is no copy of the guide. A refusal leaves each file as it was. So does a module
-// that go get cannot fetch, or that go mod tidy cannot load.
+// It refuses a directory with no go.mod, and settings or a CLAUDE.md it cannot read. It refuses a style_test.go that
+// calls no repotest, and a docs/guide.md that is no copy of the guide. A refusal leaves each file as it was. So does a
+// module that go get cannot fetch, or that go mod tidy cannot load.
 //
 // It leaves out the tool line of inspect, which needs a licensed GoLand.
 package main
@@ -98,6 +101,11 @@ func (p project) adopt() error {
 		return err
 	}
 
+	instructions, err := p.instructions()
+	if err != nil {
+		return err
+	}
+
 	settings, err := p.settings()
 	if err != nil {
 		return err
@@ -107,6 +115,10 @@ func (p project) adopt() error {
 	steps := []func() error{p.requirements, p.rootTest, p.readme, p.tidy, p.guide}
 	if tested {
 		steps = slices.Delete(steps, 1, 2)
+	}
+
+	if instructions != nil {
+		steps = append(steps, instructions)
 	}
 
 	if settings != nil {
@@ -342,6 +354,45 @@ func (p project) guide() error {
 	}
 
 	return p.write(guideFile, want)
+}
+
+// instructionsFile is what Claude Code loads into each session in the project.
+const instructionsFile = "CLAUDE.md"
+
+// instructionsSource is instructionsFile, for a module of the name that fills its verb. It names the guide in words,
+// since repotest.Context fails on a line that imports a file.
+const instructionsSource = `# %s
+
+Read [docs/guide.md](docs/guide.md) before you write, change or review Go code here. It says how the code is written and
+judged. It is a copy of the practices module's guide, so never edit it.
+`
+
+// instructions is the step that tells agents of guideFile: it writes instructionsFile, or asks the owner of one to name
+// guideFile there. It is nil where instructionsFile names guideFile.
+func (p project) instructions() (func() error, error) {
+	held, err := os.ReadFile(filepath.Join(p.root, instructionsFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return p.writeInstructions, nil
+	case err != nil || bytes.Contains(held, []byte(guideFile)):
+		return nil, err
+	}
+
+	return func() error {
+		_, err := fmt.Fprintf(p.out, "tell agents in %s to read %s before they write Go code\n", instructionsFile,
+			guideFile)
+		return err
+	}, nil
+}
+
+// writeInstructions writes instructionsFile.
+func (p project) writeInstructions() error {
+	name, err := p.name()
+	if err != nil {
+		return err
+	}
+
+	return p.write(instructionsFile, fmt.Appendf(nil, instructionsSource, name))
 }
 
 // settingsFile holds the project's hooks for Claude Code.

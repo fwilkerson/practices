@@ -28,6 +28,7 @@ $ go run github.com/fwilkerson/practices/cmd/adopt@latest
 wrote style_test.go
 wrote README.md
 wrote docs/guide.md
+wrote CLAUDE.md
 wrote .claude/settings.json
 run go test . at the root, and fix what it finds
 ```
@@ -161,7 +162,9 @@ func TestFacts(t *testing.T) {
 }
 ```
 
-The project keeps a copy of the guide, so its reviewers and agents read the rules by a path. Write it with
+The project keeps a copy of the guide, so its reviewers and agents read the rules by a path. The `CLAUDE.md` that
+`adopt` writes tells agents to read it before they write Go code. Where the project has a `CLAUDE.md` that does not name
+the copy, `adopt` leaves that file alone and asks for such a line. Write the copy with
 `go tool guide > docs/guide.md`, and run that again after each upgrade of this module. `repotest.Guide` fails until
 you do.
 

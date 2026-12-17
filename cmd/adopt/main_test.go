@@ -18,9 +18,15 @@ import (
 func TestAdopt(t *testing.T) {
 	t.Parallel()
 	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
-	want := "wrote style_test.go\nwrote README.md\nwrote docs/guide.md\nwrote .claude/settings.json\n" + last
+	want := "wrote style_test.go\nwrote README.md\nwrote docs/guide.md\nwrote CLAUDE.md\n" +
+		"wrote .claude/settings.json\n" + last
 	if diff := claim.Diff(want, adopt(t, root)); diff != "" {
 		t.Errorf("the first run's output differs (-want +got):\n%s", diff)
+	}
+
+	body := read(t, root, "CLAUDE.md")
+	if !claim.Holds(strings.HasPrefix(body, "# shop\n"), strings.Contains(body, "\nRead [docs/guide.md]")) {
+		t.Errorf("CLAUDE.md = %s; want the module's name, and a line that has agents read the guide", body)
 	}
 
 	passes(t, root)
@@ -37,6 +43,7 @@ func TestAdoptKeeps(t *testing.T) {
 	t.Parallel()
 	const own = "cd x && go tool agentcheck -- 'go tool layout'"
 	kept := map[string]string{
+		"CLAUDE.md":     "# Shop\n\nOurs.\n",
 		"README.md":     "# Shop\n\nOurs.\n",
 		"rules_test.go": "package shop_test\n\nimport _ \"" + module + "/repotest\"\n",
 	}
@@ -44,7 +51,9 @@ func TestAdoptKeeps(t *testing.T) {
 	write(t, root, ".claude/settings.json",
 		`{"model": "opus", "hooks": {"Stop": [{"hooks": [{"command": "`+own+`"}]}]}}`)
 
-	want := "wrote docs/guide.md\nwrote .claude/settings.json\n" + last
+	want := "wrote docs/guide.md\n" +
+		"tell agents in CLAUDE.md to read docs/guide.md before they write Go code\n" +
+		"wrote .claude/settings.json\n" + last
 	if diff := claim.Diff(want, adopt(t, root)); diff != "" {
 		t.Errorf("the output differs (-want +got):\n%s", diff)
 	}
@@ -81,6 +90,10 @@ func TestAdoptRefuses(t *testing.T) {
 		"settings that are no JSON": {
 			files: map[string]string{"go.mod": "module shop\n", ".claude/settings.json": "{"},
 			want:  ".claude/settings.json: ",
+		},
+		"a CLAUDE.md that is a directory": {
+			files: map[string]string{"go.mod": "module shop\n", "CLAUDE.md/notes": ""},
+			want:  "CLAUDE.md: ",
 		},
 		"a module that go cannot load": {
 			files: map[string]string{"go.mod": scratchMod(t) + "replace example.com/gone => ./gone\n",
