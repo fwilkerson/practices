@@ -55,7 +55,7 @@ It leaves out `inspect`, which needs a licensed GoLand. To add it, run
 Each sample below ran on lines 10 to 21 of this file, `order/order.go`:
 
 ```go
-// Total returns the sum of o's items, less the discount when the order is large and paid, or the customer is new.
+// Total is the sum of all of o's items, less the discount if o is paid and has over minItems items, or if isNew is set.
 func Total(o Order, discount, minItems int, isNew, staff bool) int {
 	sum := 0
 	for _, item := range o.Items {
@@ -79,11 +79,11 @@ order/order.go:16: Total has a condition with 2 of && and ||
  8  order/order.go
 
 $ go tool style -l .
-order/order.go:10: a sentence in this comment has more than 20 words
+order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 order/order.go:16: a blank line follows a closing brace
 
 $ go tool style .
-order/order.go:10: a sentence in this comment has more than 20 words
+order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 
 $ go tool size .
         code   fake   test  bench  generated  comment  test%  comment%
@@ -171,7 +171,7 @@ Claude Code runs `go tool agentcheck` as a hook, before and after each tool call
 session would stop. After a call, it reports the style rules that the Go files the call changed now break:
 
 ```text
-order/order.go:10: a sentence in this comment has more than 20 words
+order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 ```
 
 It finds an edit that a shell command made, or one in another worktree of the module, and changes nothing. The

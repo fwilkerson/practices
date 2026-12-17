@@ -3,7 +3,7 @@
 //
 //	$ echo '{"hook_event_name": "PreToolUse", "tool_use_id": "t1", "cwd": "/src/shop"}' | go tool agentcheck
 //	$ echo '{"hook_event_name": "PostToolUse", "tool_use_id": "t1", "cwd": "/src/shop"}' | go tool agentcheck
-//	order/order.go:10: a sentence in this comment has more than 20 words
+//	order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 //
 // Before a call, it saves a checksum of each Go file that differs from HEAD, in each checkout within reach. After
 // the call, it checks each Go file whose checksum changed, by the rules of go tool style. So it checks an edit that
@@ -30,7 +30,7 @@
 // An agent or a developer runs the same command by hand, to check a fix before the next hook does:
 //
 //	$ go tool agentcheck -- 'go tool layout -l'
-//	order/order.go:10: a sentence in this comment has more than 20 words
+//	order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 //
 // By hand, agentcheck reads no event. It checks the module of the working directory as at a stop, and exits 1 when
 // it reports a problem. Claude Code sets CLAUDE_PROJECT_DIR for a hook's command and for no other command. So

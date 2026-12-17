@@ -51,8 +51,8 @@ func TestStyle(t *testing.T) {
 			want:     "x := f()\ng(x)",
 			problems: []string{notGofmt},
 		},
-		"a comment sentence has at most 20 words": {
-			body:     "// " + strings.Repeat("word ", 20) + "more.\nf()",
+		"a comment sentence has at most 25 words": {
+			body:     "// " + strings.Repeat("of ", 25) + "more.\nf()",
 			problems: []string{tooLong},
 		},
 		"a sentence may end a line and start the next": {
@@ -62,7 +62,7 @@ func TestStyle(t *testing.T) {
 			body: "//   - " + strings.Repeat("word ", 15) + "word\n//     " + strings.Repeat("word ", 15) + "word.\nf()",
 		},
 		"an example's output may be longer": {
-			body: "// Output:\n// " + strings.Repeat("word ", 20) + "more\nf()",
+			body: "// Output:\n// " + strings.Repeat("of ", 25) + "more\nf()",
 		},
 		"a table row may be wider": {
 			body: "_ = []string{\n\t\"" + strings.Repeat("x", 120) + "\",\n}",

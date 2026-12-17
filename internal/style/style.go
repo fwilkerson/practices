@@ -2,7 +2,7 @@
 //
 //	out, problems, err := style.Check("order/order.go", src)
 //	// out is src with its formatting and blank lines fixed.
-//	// problems[0] is {Line: 10, Msg: "a sentence in this comment has more than 20 words"}.
+//	// problems[0] is {Line: 10, Msg: "a sentence in this comment has more than 25 words. ..."}.
 //
 // [Walk] visits the files a person wrote, and [Generated] tells apart a file that a program wrote. A check of how a
 // person writes code reads only the first kind. The doc of cmd/style states the rules.
@@ -22,7 +22,7 @@ import (
 
 const (
 	maxWidth = 120
-	maxWords = 20
+	maxWords = 25
 )
 
 // Problem is a rule that a file breaks at Line. Fixed means that the source Check returns puts it right.
@@ -80,7 +80,7 @@ const (
 	needsBlank = "a blank line follows a closing brace"
 	extraBlank = "an if sits directly under the statement it checks"
 	tooWide    = "the line is wider than 120 columns"
-	tooLong    = "a sentence in this comment has more than 20 words"
+	tooLong    = "a sentence in this comment has more than 25 words. Reword it, and split it only between ideas."
 	notGofmt   = "the file is not formatted as gofmt formats it"
 )
 

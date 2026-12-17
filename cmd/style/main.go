@@ -2,14 +2,14 @@
 // nothing, lists what is wrong, and exits 1 if anything is:
 //
 //	$ go tool style -l .
-//	order/order.go:10: a sentence in this comment has more than 20 words
+//	order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 //	order/order.go:16: a blank line follows a closing brace
 //
 // Without -l it fixes formatting and blank lines in place. It lists only the wide lines and long sentences left,
 // and exits 1 if it lists one:
 //
 //	$ go tool style .
-//	order/order.go:10: a sentence in this comment has more than 20 words
+//	order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 //
 // The rules:
 //
@@ -17,7 +17,7 @@
 //   - An if that checks what the statement above it assigned sits directly under it.
 //   - Otherwise a blank line follows a block's closing brace.
 //   - A line is at most 120 columns wide, a tab counting as 4. A row of a table may be wider.
-//   - A sentence in a comment has at most 20 words. A list item, an indented line or an example's output may be
+//   - A sentence in a comment has at most 25 words. A list item, an indented line or an example's output may be
 //     longer.
 //
 // An if with no init checks the statement above it when its condition uses a name that statement assigns.
