@@ -75,7 +75,7 @@ last, a sentence in a doc.
   is valid only while the framework still waits on it.
 - A wrong value that the compiler accepts should panic at startup, such as a codec that refuses an untagged field.
 - Make every exported name have a caller outside its package that is not a test. If only tests use it, unexport it.
-  Packages whose names end in `test` are exempt.
+  A package written for tests is exempt, such as `claim`, or one whose name ends in `test`.
 - Write arch tests for the rules the compiler skips: forbidden imports, state changed outside its one method, a
   handler that writes twice.
 - List the rest as Traps in the project's `docs/practices.md`: rules that pass the compiler, the tests and the
@@ -83,8 +83,8 @@ last, a sentence in a doc.
 
 ## Inside a function
 
-A reader holds one function at a time. `go tool health` counts what they must hold, and its report states each
-limit.
+A reader holds one function at a time. `go tool health` counts what they must hold, and its package doc states
+each limit.
 
 - A switch with one case for each event or rule is one place to read.
 - Write a command's refusals as one list of guard cases. Each case is one rule, with its own message.
@@ -211,8 +211,9 @@ Score both designs on five weighted measures:
   commit message.
 - When your lean matches the human's, have a blind agent weigh the options first. Give it the facts, not whose option
   is whose. Hiding whose idea it is reduces sycophancy, while instructions alone do not.
-- After a change, run a fresh audit agent that reads whole packages and reports where code breaks a promise. Bring
-  each finding to the human, and prefer a design that makes it impossible over a patch.
+- After a change that adds a package, changes what one promises, or moves the code or tests that hold a promise, run a
+  fresh audit agent. It reads whole packages, and reports where code breaks a promise. Bring each finding to the human,
+  and prefer a design that makes it impossible over a patch.
 - Do not audit the fix for an audit finding. Chasing one finding after another hides a better design.
 - Before approving a design, run two readers once each. One asks whether each piece is needed now, or already exists.
   The other paraphrases the design as a newcomer and reports where they could not follow it.

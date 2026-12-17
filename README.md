@@ -133,11 +133,11 @@ Each failure names its fix:
 ```text
 $ go test .
 --- FAIL: TestGuide (0.00s)
-    shop_test.go:11: docs/guide.md differs from the guide, open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
+    style_test.go:11: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
 --- FAIL: TestLinks (0.00s)
-    shop_test.go:13: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+    style_test.go:13: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 --- FAIL: TestHealth (0.10s)
-    shop_test.go:14: go tool health's scores differ (-held +got):
+    style_test.go:14: go tool health's scores differ (-held +got):
           map[string]string{
         + 	"order/order.go": "8",
           }
