@@ -16,10 +16,14 @@
 //   - README.md: a title alone, since the root test reads the file
 //
 // Run it again at any time. It writes a file only where that file is missing or behind, and names each one it wrote. It
-// never changes a README.md, or a root test that calls repotest. A hook event that runs agentcheck gets no second
-// entry. The other settings stay, with their keys sorted. Where go.mod already requires this module, its version
-// stays. It refuses a directory with no go.mod, and a style_test.go that calls no repotest. A refusal, or a module
-// that go get cannot fetch, leaves every file as it was.
+// never changes a README.md, or a root test that calls repotest. A hook event that runs agentcheck stays as it is. The
+// other settings stay too, with their keys sorted. Where go.mod already requires this module, its version stays. go
+// get raises a go line older than this module's, and go mod tidy tidies the rest. In a module that vendors, adopt runs
+// go mod vendor too.
+//
+// It refuses a directory with no go.mod, and settings it cannot read. It refuses a style_test.go that calls no
+// repotest, and a docs/guide.md that is no copy of the guide. A refusal leaves each file as it was. So does a module
+// that go get cannot fetch, or that go mod tidy cannot load.
 //
 // It leaves out the tool line of inspect, which needs a licensed GoLand.
 package main
@@ -42,6 +46,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
@@ -78,7 +83,7 @@ type project struct {
 	out  io.Writer
 }
 
-// adopt does what the package doc says. It writes the root test before go mod tidy, which reads its imports.
+// adopt does what the package doc says. Each refusal comes first, then the go commands that may fail, then the writes.
 func (p project) adopt() error {
 	if _, err := os.Stat(filepath.Join(p.root, "go.mod")); err != nil {
 		return fmt.Errorf("run it at the root of a Go module: %w", err)
@@ -89,9 +94,23 @@ func (p project) adopt() error {
 		return err
 	}
 
-	steps := []func() error{p.require, p.rootTest, p.readme, p.tools, p.guide, p.hooks}
+	if err := p.ownGuide(); err != nil {
+		return err
+	}
+
+	settings, err := p.settings()
+	if err != nil {
+		return err
+	}
+
+	// The second go mod tidy reads the root test, whose import is new.
+	steps := []func() error{p.requirements, p.rootTest, p.readme, p.tidy, p.guide}
 	if tested {
 		steps = slices.Delete(steps, 1, 2)
+	}
+
+	if settings != nil {
+		steps = append(steps, func() error { return p.write(settingsFile, settings) })
 	}
 
 	for _, step := range steps {
@@ -207,18 +226,51 @@ func (p project) readme() error {
 	return p.write("README.md", []byte("# "+name+"\n"))
 }
 
-// require adds this module to go.mod, where go.mod lacks it.
-func (p project) require() error {
-	if _, err := p.goRun("list", "-m", module); err == nil {
+// requires reports whether go.mod requires this module.
+func (p project) requires() bool {
+	_, err := p.goRun("list", "-m", module)
+	return err == nil
+}
+
+// requirements brings go.mod and go.sum to hold this module, and a tool line for each of toolPaths. Where a go command
+// fails, it puts both files back.
+func (p project) requirements() error {
+	files := []string{filepath.Join(p.root, "go.mod"), filepath.Join(p.root, "go.sum")}
+	var was [][]byte
+	for _, file := range files {
+		body, err := os.ReadFile(file)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+
+		was = append(was, body)
+	}
+
+	err := p.addTools()
+	if err == nil {
 		return nil
 	}
 
-	_, err := p.goRun("get", module+"@"+version())
+	for i, file := range files {
+		if was[i] == nil {
+			_ = os.Remove(file)
+			continue
+		}
+
+		err = errors.Join(err, os.WriteFile(file, was[i], 0o644))
+	}
+
 	return err
 }
 
-// tools gives go.mod a tool line for each of toolPaths, and brings go.sum up to date.
-func (p project) tools() error {
+// addTools runs the go commands of requirements.
+func (p project) addTools() error {
+	if !p.requires() {
+		if _, err := p.goRun("get", module+"@"+version()); err != nil {
+			return err
+		}
+	}
+
 	edit := []string{"mod", "edit"}
 	for _, tool := range toolPaths {
 		edit = append(edit, "-tool="+tool)
@@ -229,6 +281,20 @@ func (p project) tools() error {
 	}
 
 	_, err := p.goRun("mod", "tidy")
+	return err
+}
+
+// tidy runs go mod tidy, then go mod vendor in a module that vendors.
+func (p project) tidy() error {
+	if _, err := p.goRun("mod", "tidy"); err != nil {
+		return err
+	}
+
+	if _, err := os.Stat(filepath.Join(p.root, "vendor", "modules.txt")); err != nil {
+		return nil
+	}
+
+	_, err := p.goRun("mod", "vendor")
 	return err
 }
 
@@ -245,40 +311,49 @@ func version() string {
 	return info.Main.Version
 }
 
-// guide brings docs/guide.md to the guide of the version that go.mod names.
+// guideFile is the project's copy of the guide.
+const guideFile = "docs/guide.md"
+
+// ownGuide refuses a guideFile that does not start with the guide's title, since the project wrote it.
+func (p project) ownGuide() error {
+	got, err := os.ReadFile(filepath.Join(p.root, guideFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	title, _, _ := strings.Cut(practices.Guide, "\n")
+	if err == nil && !strings.HasPrefix(string(got), title+"\n") {
+		err = fmt.Errorf("%s is the project's own, and adopt writes the guide there: move it first", guideFile)
+	}
+
+	return err
+}
+
+// guide brings guideFile to the guide of the version that go.mod names.
 func (p project) guide() error {
 	want, err := p.goRun("tool", "guide")
 	if err != nil {
 		return err
 	}
 
-	got, err := os.ReadFile(filepath.Join(p.root, "docs", "guide.md"))
-	switch {
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return err
-	case err == nil && bytes.Equal(got, want):
+	got, err := os.ReadFile(filepath.Join(p.root, guideFile))
+	if err == nil && bytes.Equal(got, want) {
 		return nil
 	}
 
-	return p.write("docs/guide.md", want)
+	return p.write(guideFile, want)
 }
 
-// hooks adds an agentcheck entry to .claude/settings.json for each hook event that runs none.
-func (p project) hooks() error {
-	const name = ".claude/settings.json"
+// settingsFile holds the project's hooks for Claude Code.
+const settingsFile = ".claude/settings.json"
+
+// settings is settingsFile with an agentcheck entry added for each hook event that runs none. It is nil where each
+// event runs one.
+func (p project) settings() ([]byte, error) {
 	settings := map[string]json.RawMessage{}
 	events := map[string][]json.RawMessage{}
-	raw, err := os.ReadFile(filepath.Join(p.root, name))
-	if err == nil {
-		err = json.Unmarshal(raw, &settings)
-	}
-
-	if held := settings["hooks"]; err == nil && held != nil {
-		err = json.Unmarshal(held, &events)
-	}
-
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: %w", name, err)
+	if err := p.readSettings(settings, events); err != nil {
+		return nil, fmt.Errorf("%s: %w", settingsFile, err)
 	}
 
 	added := false
@@ -290,7 +365,7 @@ func (p project) hooks() error {
 
 		entry, err := marshal(entries[event])
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		events[event] = append(events[event], entry)
@@ -298,19 +373,43 @@ func (p project) hooks() error {
 	}
 
 	if !added {
+		return nil, nil
+	}
+
+	hooks, err := marshal(events)
+	if err != nil {
+		return nil, err
+	}
+
+	settings["hooks"] = hooks
+	return marshal(settings)
+}
+
+// readSettings adds to settings each setting that settingsFile holds, and to events the entries of each hook event. A
+// missing file, or a null, adds nothing.
+func (p project) readSettings(settings map[string]json.RawMessage, events map[string][]json.RawMessage) error {
+	raw, err := os.ReadFile(filepath.Join(p.root, settingsFile))
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 
-	if settings["hooks"], err = marshal(events); err != nil {
-		return err
+	if err == nil {
+		err = fill(raw, settings)
 	}
 
-	text, err := marshal(settings)
-	if err != nil {
-		return err
+	if hooks := settings["hooks"]; err == nil && hooks != nil {
+		err = fill(hooks, events)
 	}
 
-	return p.write(name, text)
+	return err
+}
+
+// fill adds to into the keys of the JSON object raw. A null adds none.
+func fill[V any](raw []byte, into map[string]V) error {
+	var held map[string]V
+	err := json.Unmarshal(raw, &held)
+	maps.Copy(into, held)
+	return err
 }
 
 // runsAgentcheck reports whether entry, one of a hook event, runs go tool agentcheck, with any checks.
@@ -341,10 +440,13 @@ func (p project) write(name string, body []byte) error {
 	return nil
 }
 
-// goRun runs the go command with args at the root, and returns what it printed to its standard output.
+// goRun runs the go command with args at the root, and returns what it printed to its standard output. It
+// reads no go.work, whose other modules would answer for this one. It reads no vendor directory either, which is behind
+// go.mod until tidy ends.
 func (p project) goRun(args ...string) ([]byte, error) {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = p.root
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS="+os.Getenv("GOFLAGS")+" -mod=mod")
 	var failed bytes.Buffer
 	cmd.Stderr = &failed
 	out, err := cmd.Output()
