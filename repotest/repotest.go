@@ -34,6 +34,7 @@
 package repotest
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"regexp"
@@ -108,26 +109,31 @@ func Dead(t testing.TB) {
 }
 
 // Params fails t on a parameter that its func never reads, or that every call gives the same value. It fails too on
-// a result that no call reads, or that is always the same value. unparam lists each one. Its message names the fix.
+// a result that no call reads, or that is always the same value. unparam lists each one. It skips an exported func,
+// which another module may call, and a func whose body is a stub. Its message names the fix.
 func Params(t testing.TB) {
 	t.Helper()
 	listed(t, "Drop each parameter or result, or use it.", "mvdan.cc/unparam", "./...")
 }
 
-// listed runs the tool at the import path tool with go tool, and fails t when it prints a line. deadcode exits 0 on
-// a finding, so its exit status shows nothing. t's error holds those lines, then fix, which says how to clear a
-// finding. Where go.mod names no such tool, the error names the command that adds it.
+// listed runs the tool at the import path tool with go tool. It fails t when the tool prints a line to its standard
+// output, since deadcode exits 0 on a finding. On the standard error, go names each module it downloads, which is no
+// finding. t's error holds the lines, then fix, which says how to clear a finding. Where go.mod
+// names no such tool, the error names the command that adds it.
 func listed(t testing.TB, fix, tool string, args ...string) {
 	t.Helper()
-	out, err := exec.Command("go", append([]string{"tool", tool}, args...)...).CombinedOutput()
+	var found, failed bytes.Buffer
+	cmd := exec.Command("go", append([]string{"tool", tool}, args...)...)
+	cmd.Stdout, cmd.Stderr = &found, &failed
+	err := cmd.Run()
 
 	switch {
-	case strings.Contains(string(out), "no such tool"):
-		t.Errorf("%sRun go get -tool %s to add it.", out, tool)
-	case len(out) > 0:
-		t.Errorf("%s%s", out, fix)
+	case strings.Contains(failed.String(), "no such tool"):
+		t.Errorf("%sRun go get -tool %s to add it.", &failed, tool)
+	case found.Len() > 0:
+		t.Errorf("%s%s", &found, fix)
 	case err != nil:
-		t.Errorf("go tool %s: %v", tool, err)
+		t.Errorf("go tool %s: %v\n%s", tool, err, &failed)
 	}
 }
 

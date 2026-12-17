@@ -1,0 +1,42 @@
+package repotest
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/fwilkerson/practices/claim"
+)
+
+// TestListed runs listed with a stand-in for the go command, a script that prints what a tool would.
+func TestListed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		script, want string
+	}{
+		"nothing found":     {script: "exit 0"},
+		"a first download":  {script: "echo 'go: downloading x v1.0.0' >&2"},
+		"a finding, exit 0": {script: "echo 'a.go:3: unreachable func: f'", want: "unreachable func: f\nDelete it."},
+		"a finding, exit 1": {script: "echo 'a.go:3: y is unused'; exit 1", want: "y is unused\nDelete it."},
+		"a tool that fails": {script: "echo 'cannot load x' >&2; exit 1", want: "exit status 1\ncannot load x"},
+		"a missing tool":    {script: "echo 'go: no such tool' >&2; exit 2", want: "Run go get -tool example.com/x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin := t.TempDir()
+			write(t, bin, "go", "#!/bin/sh\n"+tc.script+"\n")
+			claim.Must(t, os.Chmod(filepath.Join(bin, "go"), 0o755))
+			t.Setenv("PATH", bin)
+
+			var got recorder
+			listed(&got, "Delete it.", "example.com/x")
+
+			said := strings.Join(got.lines, "\n")
+			if !claim.Holds(strings.Contains(said, tc.want), (said == "") == (tc.want == "")) {
+				t.Errorf("listed reported %q, want %q", said, tc.want)
+			}
+		})
+	}
+}
+
+func (r *recorder) Errorf(format string, args ...any) { r.Error(fmt.Sprintf(format, args...)) }

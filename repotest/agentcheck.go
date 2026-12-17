@@ -69,5 +69,6 @@ func missingHooks(root string, checks []string) (string, error) {
 
 	events := strings.Join(slices.Sorted(maps.Keys(missing)), ", ")
 	return fmt.Sprintf(".claude/settings.json runs no go tool agentcheck for %s. Add these entries to its hooks, "+
-		"so an agent learns which rules each tool call broke:\n%s", events, entries.String()), nil
+		"in place of any that runs it now. An agent then learns which rules each tool call broke:\n%s", events,
+		entries.String()), nil
 }
