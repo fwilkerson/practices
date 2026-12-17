@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
 // TestMissingHooks plants a .claude/settings.json in a scratch repository, and reads which hook events it leaves
 // without agentcheck.
 func TestMissingHooks(t *testing.T) {
-	complete := settingsWith(t, agentHooks(nil))
-	withLayout := settingsWith(t, agentHooks([]string{"go tool layout -l"}))
+	complete := settingsWith(t, agenthook.Entries(nil))
+	withLayout := settingsWith(t, agenthook.Entries([]string{"go tool layout -l"}))
 	for name, tc := range map[string]struct {
 		settings string
 		checks   []string
@@ -48,10 +49,10 @@ func TestMissingHooks(t *testing.T) {
 }
 
 // settingsWith returns a .claude/settings.json that holds hooks, one entry for each event.
-func settingsWith(t *testing.T, hooks map[string]hook) string {
-	entries := map[string][]hook{}
+func settingsWith(t *testing.T, hooks map[string]agenthook.Entry) string {
+	entries := map[string][]agenthook.Entry{}
 	for event, h := range hooks {
-		entries[event] = []hook{h}
+		entries[event] = []agenthook.Entry{h}
 	}
 
 	data, err := json.Marshal(map[string]any{"hooks": entries})

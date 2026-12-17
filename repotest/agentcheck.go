@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
 // AgentCheck fails t while .claude/settings.json lacks an entry that runs go tool agentcheck for a hook event. checks
@@ -30,41 +31,10 @@ func AgentCheck(t testing.TB, checks ...string) {
 	}
 }
 
-// hook is one entry of a hook event in .claude/settings.json.
-type hook struct {
-	Matcher string        `json:"matcher,omitempty"`
-	Hooks   []hookCommand `json:"hooks"`
-}
-
-type hookCommand struct {
-	Type          string `json:"type"`
-	Command       string `json:"command"`
-	StatusMessage string `json:"statusMessage,omitempty"`
-}
-
-// agentHooks returns the entry that runs go tool agentcheck with checks, for each hook event that agentcheck serves.
-func agentHooks(checks []string) map[string]hook {
-	command := `cd "$CLAUDE_PROJECT_DIR" && go tool agentcheck`
-	if len(checks) > 0 {
-		command += " -- '" + strings.Join(checks, "' '") + "'"
-	}
-
-	call := func(status string) hook {
-		return hook{Matcher: "Edit|Write|Bash|REPL|mcp__goland__.*", Hooks: []hookCommand{{"command", command, status}}}
-	}
-
-	return map[string]hook{
-		"PreToolUse":         call(""),
-		"PostToolUse":        call("Checking the Go files the call changed"),
-		"PostToolUseFailure": call("Checking the Go files the call changed"),
-		"Stop":               {Hooks: []hookCommand{{"command", command, "Checking the repository's Go files"}}},
-	}
-}
-
 // missingHooks returns what AgentCheck reports for the settings under root, or "" when they hold every entry.
 func missingHooks(root string, checks []string) (string, error) {
 	var settings struct {
-		Hooks map[string][]hook `json:"hooks"`
+		Hooks map[string][]agenthook.Entry `json:"hooks"`
 	}
 
 	data, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json"))
@@ -76,11 +46,12 @@ func missingHooks(root string, checks []string) (string, error) {
 		return "", fmt.Errorf(".claude/settings.json: %w", err)
 	}
 
-	want := agentHooks(checks)
-	missing := map[string][]hook{}
+	want := agenthook.Entries(checks)
+	missing := map[string][]agenthook.Entry{}
 	for event, entry := range want {
-		if !slices.ContainsFunc(settings.Hooks[event], func(h hook) bool { return reflect.DeepEqual(h, entry) }) {
-			missing[event] = []hook{entry}
+		same := func(h agenthook.Entry) bool { return reflect.DeepEqual(h, entry) }
+		if !slices.ContainsFunc(settings.Hooks[event], same) {
+			missing[event] = []agenthook.Entry{entry}
 		}
 	}
 

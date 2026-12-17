@@ -11,32 +11,44 @@ go.mod tool lines     go tool guide        prints guide.md
                       go tool inspect      GoLand's inspections, one line for each finding
                       go tool agentcheck   the rules an agent's last tool call broke, for a Claude Code hook
 
+go run                cmd/adopt            sets a project up with the rest of this table, but inspect
+
 root test             repotest             one line for each check over the whole repository
 package tests         claim                Holds, Must and Diff, for got/want failures
 ```
 
 It needs Go 1.27.2 or later. `go doc -all` on each package is its contract.
 
-## Add the commands
+## Set a project up
+
+Run `adopt` at the root of a Go module:
 
 ```text
-$ go get -tool github.com/fwilkerson/practices/cmd/...@v0.1.0
-go: downloading github.com/fwilkerson/practices v0.1.0
-go: added github.com/fwilkerson/practices v0.1.0
+$ go run github.com/fwilkerson/practices/cmd/adopt@latest
+wrote style_test.go
+wrote README.md
+wrote docs/guide.md
+wrote .claude/settings.json
+run go test . at the root, and fix what it finds
 ```
 
-That adds the module, and one `tool` line for each command:
+It also adds this module to `go.mod`, and one `tool` line for each command:
 
 ```text
 tool (
 	github.com/fwilkerson/practices/cmd/agentcheck
 	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
-	github.com/fwilkerson/practices/cmd/inspect
 	github.com/fwilkerson/practices/cmd/size
 	github.com/fwilkerson/practices/cmd/style
+	golang.org/x/tools/cmd/deadcode
+	mvdan.cc/unparam
 )
 ```
+
+The sections below say what each file does. Run `adopt` again at any time: it writes only what is missing or behind.
+It leaves out `inspect`, which needs a licensed GoLand. To add it, run
+`go get -tool github.com/fwilkerson/practices/cmd/inspect`.
 
 ## Run them
 
@@ -91,7 +103,7 @@ lines in place, and lists what it left. Inspect runs on macOS alone, and needs a
 
 ## Hold the repository to them
 
-A test file at the repository's root calls each check of [`repotest`](repotest) in a line:
+`style_test.go`, at the repository's root, calls each check of [`repotest`](repotest) in a line:
 
 ```go
 package shop_test
@@ -108,6 +120,7 @@ func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
+func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestParams(t *testing.T) { repotest.Params(t) }
 
@@ -171,7 +184,8 @@ A project adds its own checks, each run on the changed files:
 func TestAgent(t *testing.T) { repotest.AgentCheck(t, "go tool layout -l") }
 ```
 
-`repotest.AgentCheck` fails while `.claude/settings.json` lacks the hook entries, and prints them to paste.
+`repotest.AgentCheck` fails while `.claude/settings.json` lacks the hook entries, and prints them to paste. `adopt`
+writes them with no check of the project's own.
 
 ## Check a result in a test
 
