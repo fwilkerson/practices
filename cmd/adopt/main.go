@@ -4,6 +4,7 @@
 //	wrote style_test.go
 //	wrote README.md
 //	wrote docs/guide.md
+//	wrote .claude/agents/prose.md
 //	wrote CLAUDE.md
 //	wrote .claude/settings.json
 //	run go test . at the root, and fix what it finds
@@ -14,8 +15,12 @@
 //   - style_test.go: a root test that calls each check of repotest
 //   - docs/guide.md: the guide, as go tool guide prints it
 //   - CLAUDE.md: a line that tells agents to read the guide, where the module had no such file
+//   - .claude/agents/prose.md: an agent that judges prose by the guide, then the project's own rules for it
 //   - .claude/settings.json: the hook entries that run go tool agentcheck
 //   - README.md: a title alone, since the root test reads the file
+//
+// In prose.md, a comment line ends the agent's text, and the project's rules go below it, under "This project". adopt
+// writes over what is above that line, and keeps what is below.
 //
 // Run it again at any time. It writes a file only where that file is missing or behind, and names each one it wrote. It
 // never changes a README.md, a CLAUDE.md, or a root test that calls repotest. Where a CLAUDE.md of the project's own
@@ -25,14 +30,16 @@
 // go mod vendor too.
 //
 // It refuses a directory with no go.mod, and settings or a CLAUDE.md it cannot read. It refuses a style_test.go that
-// calls no repotest, and a docs/guide.md that is no copy of the guide. A refusal leaves each file as it was. So does a
-// module that go get cannot fetch, or that go mod tidy cannot load.
+// calls no repotest, and a docs/guide.md that is no copy of the guide. It also refuses a prose.md that lacks the last
+// line of the agent's text. A refusal leaves each file as it was. So does a module that go get cannot fetch, or that go
+// mod tidy cannot load.
 //
 // It leaves out the tool line of inspect, which needs a licensed GoLand.
 package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -97,7 +104,7 @@ func (p project) adopt() error {
 		return err
 	}
 
-	if err := p.ownGuide(); err != nil {
+	if err := cmp.Or(p.ownGuide(), p.ownProse()); err != nil {
 		return err
 	}
 
@@ -112,7 +119,7 @@ func (p project) adopt() error {
 	}
 
 	// The second go mod tidy reads the root test, whose import is new.
-	steps := []func() error{p.requirements, p.rootTest, p.readme, p.tidy, p.guide}
+	steps := []func() error{p.requirements, p.rootTest, p.readme, p.tidy, p.guide, p.prose}
 	if tested {
 		steps = slices.Delete(steps, 1, 2)
 	}
@@ -186,6 +193,7 @@ import (
 func TestStyle(t *testing.T)  { repotest.Style(t) }
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
+func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
@@ -354,6 +362,65 @@ func (p project) guide() error {
 	}
 
 	return p.write(guideFile, want)
+}
+
+// proseFile is the project's copy of the prose agent, with the project's own rules below proseMark.
+const proseFile = ".claude/agents/prose.md"
+
+// proseMark is the last line of the prose agent's text.
+var proseMark = strings.TrimSpace(practices.ProseAgent[strings.LastIndex(practices.ProseAgent, "<!--"):])
+
+// proseRules is what adopt writes below proseMark in a new proseFile, for the project to add its rules to.
+const proseRules = "\n## This project\n"
+
+// ownProse refuses a proseFile that lacks proseMark, since adopt cannot tell the project's rules from the agent's.
+func (p project) ownProse() error {
+	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err == nil && !bytes.Contains(held, []byte(proseMark)) {
+		err = fmt.Errorf("%s is the project's own: move it, run adopt, then add its rules at the end of the new file",
+			proseFile)
+	}
+
+	return err
+}
+
+// prose brings proseFile to the agent of the version that go.mod names, and keeps what is below proseMark. It writes
+// nothing where that version holds no agent.
+func (p project) prose() error {
+	dir, err := p.goRun("list", "-m", "-f", "{{.Dir}}", module)
+	if err != nil {
+		return err
+	}
+
+	agent, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(dir)), "prose.md"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	rules := []byte(proseRules)
+	if _, below, found := bytes.Cut(held, []byte(proseMark)); found {
+		rules = bytes.TrimPrefix(below, []byte("\n"))
+	}
+
+	want := slices.Concat(agent, rules)
+	if bytes.Equal(held, want) {
+		return nil
+	}
+
+	return p.write(proseFile, want)
 }
 
 // instructionsFile is what Claude Code loads into each session in the project.

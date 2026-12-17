@@ -4,6 +4,7 @@
 //	func TestStyle(t *testing.T)  { repotest.Style(t) }
 //	func TestModern(t *testing.T) { repotest.Modern(t) }
 //	func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
+//	func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
 //	func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
 //	func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
 //	func TestHealth(t *testing.T) { repotest.Health(t, held) }
@@ -74,6 +75,22 @@ func Guide(t testing.TB, path string) {
 		t.Errorf("%v: run go tool guide > %s", err, path)
 	case string(got) != practices.Guide:
 		t.Errorf("%s differs from the guide: run go tool guide > %s", path, path)
+	}
+}
+
+// ProseAgent fails t while .claude/agents/prose.md does not start with the prose agent of the practices module that
+// go.mod names. A project writes its own rules after that text, and ProseAgent does not check them. Its message names
+// the fix.
+func ProseAgent(t testing.TB) {
+	t.Helper()
+	const path, fix = ".claude/agents/prose.md", "run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
+	got, err := os.ReadFile(path)
+	switch {
+	case err != nil:
+		t.Errorf("%v: %s", err, fix)
+	case !strings.HasPrefix(string(got), practices.ProseAgent):
+		t.Errorf("%s does not start with the practices module's prose agent: %s. That writes over each line above the "+
+			"file's comment line, and keeps the project's own rules below it.", path, fix)
 	}
 }
 

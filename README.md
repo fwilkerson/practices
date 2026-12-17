@@ -28,6 +28,7 @@ $ go run github.com/fwilkerson/practices/cmd/adopt@latest
 wrote style_test.go
 wrote README.md
 wrote docs/guide.md
+wrote .claude/agents/prose.md
 wrote CLAUDE.md
 wrote .claude/settings.json
 run go test . at the root, and fix what it finds
@@ -118,6 +119,7 @@ import (
 func TestStyle(t *testing.T)  { repotest.Style(t) }
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
+func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
@@ -136,9 +138,9 @@ $ go test .
 --- FAIL: TestGuide (0.00s)
     style_test.go:11: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
 --- FAIL: TestLinks (0.00s)
-    style_test.go:13: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+    style_test.go:14: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 --- FAIL: TestHealth (0.10s)
-    style_test.go:14: go tool health's scores differ (-held +got):
+    style_test.go:15: go tool health's scores differ (-held +got):
           map[string]string{
         + 	"order/order.go": "8",
           }
@@ -167,6 +169,21 @@ The project keeps a copy of the guide, so its reviewers and agents read the rule
 the copy, `adopt` leaves that file alone and asks for such a line. Write the copy with
 `go tool guide > docs/guide.md`, and run that again after each upgrade of this module. `repotest.Guide` fails until
 you do.
+
+## Judge the prose
+
+`.claude/agents/prose.md` is an agent for Claude Code that judges comments and docs by the guide. It reports each
+sentence that is false, vague or not needed, and changes nothing. To use it, ask Claude Code to run the `prose` agent on
+a file.
+
+Every project gets the same text, down to a comment line that says so. Write your own rules below that line, under
+"This project", such as the words your project gives a meaning, or other text to judge. In a root test,
+`repotest.ProseAgent` fails when the text above the line is behind the version your `go.mod` names. Run `adopt` at that
+version to bring it up to date. `adopt` keeps your rules:
+
+```sh
+go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
+```
 
 ## Check an agent's changes
 
