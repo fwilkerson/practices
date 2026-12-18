@@ -26,6 +26,29 @@
 // checked when the tests run, so its lines of code count as comment too.
 //
 // test% is test lines per 100 code lines. comment% is comment lines per 100 lines of code, fake, test and bench.
+//
+// With -comments, it prints the comment column alone, by what each line documents:
+//
+//	$ go tool size -comments .
+//	       package  exported  unexported  field  inline  other   test  helper  example
+//	docs         0         0           0      0       0      0      0       0        0
+//	order        1         2           0      0       0      0      0       0        0
+//	*.go         0         0           0      0       0      0      0       1        0
+//	.            1         2           0      0       0      0      0       1        0
+//
+// Each row adds up to its comment column. The first six columns count the files of the code and fake columns:
+//
+//   - package counts each package doc.
+//   - exported and unexported count the doc of a func, a type, a variable or a constant, by its name. The doc of a
+//     group counts as exported when one of the group's names is.
+//   - field counts the doc of a struct's field, or of an interface's method.
+//   - inline counts each comment inside a func's body.
+//   - other counts the rest, such as a comment that stands between two declarations, or a directive like //go:embed.
+//
+// test and helper count the files of the test and bench columns. In a _test.go file, test counts the doc of each func
+// named Test, Benchmark, Fuzz or Example, as go test names them. helper counts every other comment line. example
+// counts each line of code or comment in an example_test.go file. A file that does not parse may count a comment as
+// other, or as helper in a test file.
 package main
 
 import (
@@ -34,6 +57,7 @@ import (
 	"fmt"
 	"go/scanner"
 	"go/token"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -45,6 +69,8 @@ import (
 
 type count struct {
 	code, fake, test, bench, generated, comment int
+	// byKind holds the count of the comment lines of each kind.
+	byKind [numKinds]int
 }
 
 func (c *count) add(o count) {
@@ -54,6 +80,9 @@ func (c *count) add(o count) {
 	c.bench += o.bench
 	c.generated += o.generated
 	c.comment += o.comment
+	for k, n := range o.byKind {
+		c.byKind[k] += n
+	}
 }
 
 type row struct {
@@ -62,6 +91,7 @@ type row struct {
 }
 
 func main() {
+	byKind := flag.Bool("comments", false, "print the comment lines alone, by what each documents")
 	flag.Parse()
 	roots := flag.Args()
 	if len(roots) == 0 {
@@ -85,7 +115,7 @@ func main() {
 		rows = append(rows, row{"total", all})
 	}
 
-	report(rows)
+	report(os.Stdout, rows, *byKind)
 }
 
 // tally returns a row for each subdirectory of root. A last row holds root's own Go files, if it has any. It also
@@ -168,6 +198,10 @@ func file(path string) (count, error) {
 		return count{generated: c.code + c.comment}, nil
 	}
 
+	if c.byKind, err = commentKinds(path, src); err != nil {
+		return count{}, fmt.Errorf("%s: %w", path, err)
+	}
+
 	return codeToColumn(c, path), nil
 }
 
@@ -177,9 +211,10 @@ func codeToColumn(c count, path string) count {
 	switch {
 	case filepath.Base(path) == "example_test.go":
 		c.comment, c.code = c.comment+c.code, 0
+		c.byKind = [numKinds]int{example: c.comment}
 	case strings.HasSuffix(path, "_bench_test.go"):
 		c.bench, c.code = c.code, 0
-	case strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.Base(filepath.Dir(path)), "test"):
+	case isTest(path):
 		c.test, c.code = c.code, 0
 	case filepath.Base(path) == "fake.go":
 		c.fake, c.code = c.code, 0
@@ -240,7 +275,7 @@ func lineKinds(src []byte) ([]int, error) {
 			kind = commentLine
 		}
 
-		first := f.Line(pos)
+		first := f.PositionFor(pos, false).Line // A //line comment renumbers the lines that f.Line reports.
 		for l := first; l <= first+strings.Count(lit, "\n"); l++ {
 			kinds[l] = max(kinds[l], kind)
 		}
@@ -249,24 +284,58 @@ func lineKinds(src []byte) ([]int, error) {
 	return kinds, errs.Err()
 }
 
-func report(rows []row) {
+// report writes a table to w: a line of headings, then a line for each of rows. A row with no name is a blank line.
+// The table is the first of the package doc. With byKind, it is the -comments table.
+func report(w io.Writer, rows []row, byKind bool) {
+	heads := []string{"code", "fake", "test", "bench", "generated", "comment", "test%", "comment%"}
+	if byKind {
+		heads = kindNames[:]
+	}
+
 	width := len("total")
 	for _, r := range rows {
 		width = max(width, len(r.name))
 	}
 
-	format := "%-*s %6v %6v %6v %6v %10v %8v %6v %9v\n"
+	line := func(name string, cells []any) {
+		_, _ = fmt.Fprintf(w, "%-*s", width, name)
+		for i, c := range cells {
+			_, _ = fmt.Fprintf(w, " %*v", max(6, len(heads[i])+1), c)
+		}
 
-	fmt.Printf(format, width, "", "code", "fake", "test", "bench", "generated", "comment", "test%", "comment%")
+		_, _ = fmt.Fprintln(w)
+	}
+
+	titles := make([]any, len(heads))
+	for i, h := range heads {
+		titles[i] = h
+	}
+
+	line("", titles)
 	for _, r := range rows {
 		if r.name == "" {
-			fmt.Println()
+			_, _ = fmt.Fprintln(w)
 			continue
 		}
 
-		fmt.Printf(format, width, r.name, r.code, r.fake, r.test, r.bench, r.generated, r.comment,
-			percent(r.test, r.code), percent(r.comment, r.code+r.fake+r.test+r.bench))
+		line(r.name, r.cells(byKind))
 	}
+}
+
+// cells returns c's cells in a row of report's table, in the order of its headings. With byKind, they are c's nine
+// kinds. Otherwise they are c's six columns and the two percentages.
+func (c count) cells(byKind bool) []any {
+	if !byKind {
+		return []any{c.code, c.fake, c.test, c.bench, c.generated, c.comment,
+			percent(c.test, c.code), percent(c.comment, c.code+c.fake+c.test+c.bench)}
+	}
+
+	cells := make([]any, numKinds)
+	for k, n := range c.byKind {
+		cells[k] = n
+	}
+
+	return cells
 }
 
 func percent(n, of int) string {

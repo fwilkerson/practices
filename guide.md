@@ -153,6 +153,7 @@ Change the README in the same commit as the code it describes. A stale doc is a 
 - A doc comment starts with the name it documents and says what the thing is for.
 - Elsewhere, a comment marks a trap, or says why a line that looks wrong is right.
 - Say only what the code and its names cannot.
+- A comment says what the code does now. Leave what the code was, and why it changed, to the commit message.
 - Write plain, complete sentences, each with one idea and at most 25 words. Enforce the limit with a tool.
 - Reword a sentence that runs long, and split it only where it holds two ideas. Keep a reason in the sentence it
   explains.
