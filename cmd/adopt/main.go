@@ -18,7 +18,7 @@
 //   - arch_test.go: a root test that calls repotest.Outside, for the project to add its own rules to
 //   - docs/guide.md: the guide, as go tool guide prints it
 //   - docs/practices.md: a start for the project's own rules, which add to the guide
-//   - .claude/agents/prose.md: an agent that judges prose by the guide, then the project's own rules for it
+//   - .claude/agents/prose.md: an agent that judges each kind of text as its reader, then the project's own rules
 //   - CLAUDE.md: a line that tells agents to read the guide, where the module had no such file
 //   - .claude/settings.json: the hook entries that run go tool agentcheck
 //   - README.md: a title alone, since the root test reads the file

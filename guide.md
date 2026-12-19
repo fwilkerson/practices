@@ -150,6 +150,8 @@ Change the README in the same commit as the code it describes. A stale doc is a 
 
 ### Comments
 
+- Write for the reader of the text. A comment's reader has the code open. A doc's reader has not opened the code,
+  and the reader of text the program shows never will.
 - A doc comment starts with the name it documents and says what the thing is for.
 - Elsewhere, a comment marks a trap, or says why a line that looks wrong is right.
 - Say only what the code and its names cannot.
@@ -157,8 +159,8 @@ Change the README in the same commit as the code it describes. A stale doc is a 
 - Write plain, complete sentences, each with one idea and at most 25 words. Enforce the limit with a tool.
 - Reword a sentence that runs long, and split it only where it holds two ideas. Keep a reason in the sentence it
   explains.
-- Put every noun on the page. No pronoun or possessive stands for a thing its sentence does not name.
-- Use the word a programmer expects for a mechanism, such as cache, retry or parse.
+- In a doc, put every noun on the page. No pronoun or possessive stands for a thing its sentence does not name.
+- In a doc, use the word a programmer expects for a mechanism, such as cache, retry or parse.
 - A func's doc says what the caller gets back, and when, by the names of its parameters and results.
 - An instruction file states what good looks like, and names the file that shows the pattern.
 

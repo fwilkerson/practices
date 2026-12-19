@@ -196,9 +196,14 @@ you do.
 
 ## Judge the prose
 
-`.claude/agents/prose.md` is an agent for Claude Code that judges comments and docs by the guide. It reports each
-sentence that is false, vague or not needed, and changes nothing. To use it, ask Claude Code to run the `prose` agent on
-a file.
+`.claude/agents/prose.md` is an agent for Claude Code that judges each kind of text as its reader:
+
+- a comment, as a developer who has the code open
+- a doc, as a developer who is new to the code
+- the text a program shows, as the program's user
+
+It reports each piece that fails, with the test it fails, and changes nothing. To use it, ask Claude Code to run the
+`prose` agent on a file.
 
 Every project gets the same text, down to a comment line that says so. Write your own rules below that line, under
 "This project", such as the words your project gives a meaning, or other text to judge. In a root test,

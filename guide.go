@@ -6,7 +6,8 @@
 //
 //	The rules a project's Go code is written and judged by. ...
 //
-// It also holds an agent for Claude Code that judges prose by the guide, which cmd/adopt writes into a project.
+// It also holds an agent for Claude Code that judges each kind of text as its reader, which cmd/adopt writes into a
+// project.
 package practices
 
 import _ "embed"
@@ -16,9 +17,9 @@ import _ "embed"
 //go:embed guide.md
 var Guide string
 
-// ProseAgent is prose.md, an agent for Claude Code that judges prose by the guide. It ends with a comment line, and a
-// project's copy holds the project's own rules below that line. The line never changes, since cmd/adopt finds those
-// rules by it.
+// ProseAgent is prose.md, an agent for Claude Code that judges a comment, a doc and the text a program shows, each as
+// its reader. It ends with a comment line, and a project's copy holds the project's own rules below that line. The
+// line never changes, since cmd/adopt finds those rules by it.
 //
 //go:embed prose.md
 var ProseAgent string
