@@ -9,11 +9,16 @@ order/order.go:13: an if sits directly under the statement it checks
 order/order.go:14: the line is wider than 120 columns
 order/order.go:16: a blank line follows a closing brace
 order/order.go:19: a blank line follows a closing brace
+order/testdata/shown/TestTotal.txtar:3: the program shows a sentence of more than 25 words here. Reword it in the code that prints it, then run the test that writes this capture.
+-- a doc with a long sentence --
+$ go tool style -l README.md
+README.md:3: a sentence that starts here has more than 25 words. Reword it, and split it only between ideas.
 -- a fix of the rules that style fixes --
 $ go tool style .
 order/order.go:5: the line is wider than 120 columns
 order/order.go:5: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 order/order.go:14: the line is wider than 120 columns
+order/testdata/shown/TestTotal.txtar:3: the program shows a sentence of more than 25 words here. Reword it in the code that prints it, then run the test that writes this capture.
 -- a list of the flags --
 $ go tool style -h
 Usage of style:

@@ -27,11 +27,18 @@ func TestCommand(t *testing.T) {
 	dir := t.TempDir()
 	claim.Must(t, os.MkdirAll(filepath.Join(dir, "order"), 0o755))
 	claim.Must(t, os.WriteFile(filepath.Join(dir, "order", "order.go"), []byte(broken), 0o644))
+	long := "Each order holds " + strings.Repeat("an item and ", 8) + "a total.\n"
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Shop\n\n"+long), 0o644))
+	shown := filepath.Join(dir, "order", "testdata", "shown")
+	claim.Must(t, os.MkdirAll(shown, 0o755))
+	claim.Must(t, os.WriteFile(filepath.Join(shown, "TestTotal.txtar"),
+		[]byte("TestTotal shows each state below.\n-- an order --\n"+long), 0o644))
 	for _, tc := range []struct {
 		state string
 		args  []string
 	}{
 		{"a file that breaks each rule", []string{"-l", "."}},
+		{"a doc with a long sentence", []string{"-l", "README.md"}},
 		{"a fix of the rules that style fixes", []string{"."}},
 		{"a list of the flags", []string{"-h"}},
 	} {

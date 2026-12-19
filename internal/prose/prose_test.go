@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 // TestList plants a file of each kind, and a file of each kind that List skips, and lists each piece's place.
@@ -306,5 +308,33 @@ func TestRepeated(t *testing.T) {
 	want := []string{"passed line 4", "failed line 3", "failed line 7"}
 	if diff := claim.Diff(want, append(got, unfit...)); diff != "" {
 		t.Errorf("Passes differs (-want +got):\n%s", diff)
+	}
+}
+
+// TestText counts the long sentences of a Markdown file and of a capture, by the line each starts on.
+func TestText(t *testing.T) {
+	words := func(n int) string { return strings.Repeat("word ", n) }
+	for name, tc := range map[string]struct {
+		path, src string
+		want      []int
+	}{
+		"a sentence over two lines of a paragraph": {"doc.md", "# Head\n\n" + words(13) + "\n" + words(13) + "end.\n", []int{3}},
+		"a paragraph of two sentences":             {"doc.md", words(13) + "end.\n" + words(13) + "end.\n", nil},
+		"a list item, without its mark":            {"doc.md", "- " + words(24) + "end.\n- " + words(25) + "end.\n", []int{2}},
+		"a code span is one word":                  {"doc.md", words(23) + "`go tool prose -all` end.\n", nil},
+		"a link's target is no word":               {"doc.md", words(22) + "[the guide](guide.md \"a title\") end.\n", nil},
+		"a heading ends a sentence":                {"doc.md", words(13) + "\n# " + words(13) + "\n" + words(13) + "\n", nil},
+		"a code block and a table are no text":     {"doc.md", "```\n" + words(30) + "\n```\n\n| " + words(30) + " |\n", nil},
+		"a line of a capture":                      {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(26) + "\n", []int{3}},
+		"two lines of a capture":                   {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "\n" + words(13) + "\n", nil},
+	} {
+		var got []int
+		for _, p := range style.Long(Text(tc.path, []byte(tc.src)), "long") {
+			got = append(got, p.Line)
+		}
+
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: long sentences start on lines %v, want %v", name, got, tc.want)
+		}
 	}
 }

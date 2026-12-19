@@ -1,7 +1,7 @@
 // Package repotest holds the tests that check a whole repository by the guide's "Mechanical checks". A project's
 // root test file calls each one it wants:
 //
-//	func TestStyle(t *testing.T)  { repotest.Style(t) }
+//	func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
 //	func TestModern(t *testing.T) { repotest.Modern(t) }
 //	func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 //	func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
@@ -46,6 +46,7 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -54,12 +55,23 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// Style fails t while go tool style -l finds a problem in the repository. Its message names the fix.
-func Style(t testing.TB) {
+// Style fails t while go tool style -l finds a problem in the repository's Go files and captures, or in docs. Each of
+// docs is a path or a glob of Markdown files, as [Names] takes them. Its message names the fix.
+func Style(t testing.TB, docs ...string) {
 	t.Helper()
-	if out, err := exec.Command("go", "tool", "style", "-l", ".").CombinedOutput(); err != nil {
-		t.Errorf("go tool style -l .: %v\n%s\nRun go tool style . to fix the formatting and the blank lines. "+
-			"Fix a wide line or a long sentence by hand.", err, out)
+	args := []string{"tool", "style", "-l", "."}
+	for _, pattern := range docs {
+		found, _ := filepath.Glob(pattern)
+		if len(found) == 0 {
+			t.Errorf("%s matches no file. Fix the path, or drop it from the test.", pattern)
+		}
+
+		args = append(args, found...)
+	}
+
+	if out, err := exec.Command("go", args...).CombinedOutput(); err != nil {
+		t.Errorf("go %s: %v\n%s\nRun go tool style . to fix the formatting and the blank lines. Fix a wide line or "+
+			"a long sentence by hand.", strings.Join(args, " "), err, out)
 	}
 }
 

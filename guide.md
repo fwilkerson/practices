@@ -71,8 +71,8 @@ The best rule is one the compiler checks. Prefer, in order: a compile error, a p
 last, a sentence in a doc.
 
 - Seal an interface with an unexported method, so no other package's type can satisfy it.
-- When only the framework may supply a value, give it a type the caller cannot build usefully, such as a reply that
-  is valid only while the framework still waits on it.
+- When only the framework may supply a value, give it a type the caller cannot build usefully. One such type is a
+  reply that is valid only while the framework still waits on it.
 - A wrong value that the compiler accepts should panic at startup, such as a codec that refuses an untagged field.
 - Make every exported name have a caller outside its package that is not a test. If only tests use it, unexport it.
   A package written for tests is exempt, such as `claim`, or one whose name ends in `test`.
@@ -103,7 +103,7 @@ each limit.
 - Keep a score of your own, built from your rules. `go tool health` is this guide's. It counts a function's
   complexity, length, conditions and parameters, a body that repeats another's, and a pass-through.
 - Learn from a vendor's score, then check what it sees. One scored files clean whose worst functions it never
-  parsed: each function that takes a func parameter, and each method on a type with two type parameters.
+  parsed. It skipped each function that takes a func parameter, and each method on a type with two type parameters.
 - Probe a scoring tool with a function you know is bad.
 - Where a score and a rule disagree, write the rule's reason beside it, and follow the rule.
 - A named boolean or a `case` list can clear a finding and leave the logic as complex. That games the score.
@@ -199,8 +199,8 @@ Score both designs on five weighted measures:
 - In measure 4, a line counts once, however many rules it touches, and however a rule is split. It counts twice when
   breaking its rule would store wrong data, or make or skip an outside call.
 - For measure 4, and for the measure that decides, the judge cites each file and line it counts.
-- Give each measure a margin: 0 when equal, 2 when one count is at least twice the other and they differ by at least 3,
-  otherwise 1. For size, under 1% is 0, and 5% or more is 2.
+- Give each measure a margin. It is 0 when the counts are equal. It is 2 when one count is at least twice the other
+  and they differ by at least 3. Otherwise it is 1. For size, under 1% is 0, and 5% or more is 2.
 - The winner of a measure scores its weight times its margin. The higher total wins. A tie goes to the first measure
   that differs.
 - Size weighs least. Alone, it can pick a design that spreads one rule over several places.
@@ -216,9 +216,9 @@ Score both designs on five weighted measures:
   commit message.
 - When your lean matches the human's, have a blind agent weigh the options first. Give it the facts, not whose option
   is whose. Hiding whose idea it is reduces sycophancy, while instructions alone do not.
-- After a change that adds a package, changes what one promises, or moves the code or tests that hold a promise, run a
-  fresh audit agent. It reads whole packages, and reports where code breaks a promise. Bring each finding to the human,
-  and prefer a design that makes it impossible over a patch.
+- Run a fresh audit agent after a change that adds a package or changes what one promises. Run one too after a move
+  of the code or tests that hold a promise. It reads whole packages, and reports where code breaks a promise. Bring
+  each finding to the human, and prefer a design that makes it impossible over a patch.
 - Do not audit the fix for an audit finding. Chasing one finding after another hides a better design.
 - Before approving a design, run two readers once each. One asks whether each piece is needed now, or already exists.
   The other paraphrases the design as a newcomer and reports where they could not follow it.

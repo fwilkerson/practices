@@ -45,11 +45,12 @@ func (r *recorder) Errorf(format string, args ...any) { r.Error(fmt.Sprintf(form
 // TestToolChecks runs each check that runs the go command, with a stand-in for it that prints what the tool would.
 func TestToolChecks(t *testing.T) {
 	held := func(t testing.TB) { Health(t, nil) }
+	style := func(t testing.TB) { Style(t, "no-such-*.md") }
 	for _, tc := range []struct {
 		state, script string
 		check         func(testing.TB)
 	}{
-		{"go tool style finds a problem", "echo 'order.go:16: a blank line follows a closing brace'; exit 1", Style},
+		{"go tool style finds a problem", "echo 'order.go:16: a blank line follows a closing brace'; exit 1", style},
 		{"go fix would change the code", "echo '-for i := 0; i < 3; i++ {'; echo '+for i := range 3 {'", Modern},
 		{"a file scores under 10", "echo 'order.go:11: Total takes 5 parameters, over 4'; echo ' 9  order.go'; exit 1",
 			held},

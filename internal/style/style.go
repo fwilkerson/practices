@@ -14,6 +14,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,6 +84,33 @@ const (
 	tooLong    = "a sentence in this comment has more than 25 words. Reword it, and split it only between ideas."
 	notGofmt   = "the file is not formatted as gofmt formats it"
 )
+
+// LongDoc and LongShown are the problems of a sentence of more than 25 words, in a Markdown file and in a capture.
+const (
+	LongDoc   = "a sentence that starts here has more than 25 words. Reword it, and split it only between ideas."
+	LongShown = "the program shows a sentence of more than 25 words here. Reword it in the code that prints it, then " +
+		"run the test that writes this capture."
+)
+
+// Long returns a Problem that holds msg for each sentence of more than 25 words in text. text yields each line with
+// its number, and an empty line where a sentence must end, such as between two paragraphs.
+func Long(text iter.Seq2[int, string], msg string) []Problem {
+	var s sentences
+	for line, words := range text {
+		s.read(line, words)
+		if words == "" {
+			s.end()
+		}
+	}
+
+	s.end()
+	var problems []Problem
+	for _, line := range s.long {
+		problems = append(problems, Problem{line, msg, false})
+	}
+
+	return problems
+}
 
 // Check returns src with its blank lines and formatting fixed, and the problems it found. Each Problem's line is in
 // src. path names the file in a parse error.
@@ -294,14 +322,18 @@ func tableRows(f *ast.File, line func(token.Pos) int) map[int]bool {
 // longSentences returns the line each comment sentence of more than maxWords words starts on. It skips a directive,
 // such as //go:embed, and a line indented past one space, as a list item is. It also skips an example's output.
 func longSentences(f *ast.File, line func(token.Pos) int) []int {
-	s := sentences{line: line}
+	var s sentences
 	for _, g := range f.Comments {
 		if output(g) {
 			continue
 		}
 
 		for _, c := range g.List {
-			s.read(c)
+			text, ok := prose(c)
+			s.read(line(c.Pos()), text)
+			if !ok {
+				s.end()
+			}
 		}
 
 		s.end()
@@ -310,32 +342,29 @@ func longSentences(f *ast.File, line func(token.Pos) int) []int {
 	return s.long
 }
 
-// prose returns c's text, and reports whether the limit of maxWords applies to it. The limit skips a directive, such
-// as //go:embed, and a line indented past one space.
+// prose returns the text of c that the limit of maxWords applies to, and reports whether c holds any. The limit
+// skips a directive, such as //go:embed, and a line indented past one space.
 func prose(c *ast.Comment) (string, bool) {
 	text, ok := strings.CutPrefix(c.Text, "// ")
-	return text, ok && !strings.HasPrefix(text, " ") && !strings.HasPrefix(text, "\t")
+	if !ok || strings.TrimLeft(text, " \t") != text {
+		return "", false
+	}
+
+	return text, true
 }
 
-// sentences counts the words of each sentence in a comment. long lists the first line of each sentence over maxWords.
+// sentences counts the words of each sentence in a text. long lists the first line of each sentence over maxWords.
 // start is the first line of the current sentence, and words is its count so far.
 type sentences struct {
-	line         func(token.Pos) int
 	long         []int
 	start, words int
 }
 
-// read counts the words of c, one line of a comment. A line that is not prose ends the sentence.
-func (s *sentences) read(c *ast.Comment) {
-	text, ok := prose(c)
-	if !ok {
-		s.end()
-		return
-	}
-
+// read counts the words of text, which is the line numbered line.
+func (s *sentences) read(line int, text string) {
 	for w := range strings.FieldsSeq(text) {
 		if s.words == 0 {
-			s.start = s.line(c.Pos())
+			s.start = line
 		}
 
 		s.words++

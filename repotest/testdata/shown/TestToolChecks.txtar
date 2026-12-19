@@ -1,5 +1,6 @@
 TestToolChecks shows each state below. go test writes this file again on each run.
 -- go tool style finds a problem --
+no-such-*.md matches no file. Fix the path, or drop it from the test.
 go tool style -l .: exit status 1
 order.go:16: a blank line follows a closing brace
 

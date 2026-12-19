@@ -1,7 +1,7 @@
 # practices
 
-A guide to writing and judging Go code, [guide.md](guide.md), with the commands and test helpers that hold a project to
-the rules a tool can count. A project adds this module to its `go.mod`, and `go test` fails where the code breaks one.
+A guide to writing and judging Go code, [guide.md](guide.md). Its commands and test helpers hold a project to the
+rules a tool can count. A project adds this module to its `go.mod`, and `go test` fails where the code breaks one.
 
 ```text
 go.mod tool lines     go tool guide        prints guide.md
@@ -130,7 +130,7 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
-func TestStyle(t *testing.T)  { repotest.Style(t) }
+func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
@@ -165,7 +165,8 @@ $ go test .
 ...
 ```
 
-`repotest.Style` and `repotest.Health` run the commands, so they need the `tool` lines above. `repotest.Context` caps
+`repotest.Style` and `repotest.Health` run the commands, so they need the `tool` lines above. `repotest.Style` also
+takes the Markdown files to hold to 25 words in a sentence, as `repotest.Names` takes them. `repotest.Context` caps
 the words of a file that every Claude Code session loads, such as `CLAUDE.md`.
 
 `repotest.Dead` and `repotest.Params` run two tools of other modules, `deadcode` and `unparam`. Each fails on a func
@@ -187,7 +188,7 @@ var outside = map[string][]string{
 ```
 
 `repotest.Facts` is the one check a package's own test calls. It holds each number the package doc states to the
-code, so a doc that says "waits 10 s" fails its test when the constant moves:
+code. A doc that says "waits 10 s" fails its test when the constant moves:
 
 ```go
 func TestFacts(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
-func TestStyle(t *testing.T)  { repotest.Style(t) }
+func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "guide.md", "prose.md") }
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "guide.md") }
 func TestProse(t *testing.T)  { repotest.ProseAgent(t) }

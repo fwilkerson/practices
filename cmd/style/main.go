@@ -19,6 +19,7 @@
 //   - A line is at most 120 columns wide, a tab counting as 4. A row of a table may be wider.
 //   - A sentence in a comment has at most 25 words. A list item, an indented line or an example's output may be
 //     longer.
+//   - A sentence in a Markdown file, or in a line of a capture, has at most 25 words.
 //
 // An if with no init checks the statement above it when its condition uses a name that statement assigns.
 // A table is a composite literal over several lines, and each element starts a row. A sentence ends at a word that
@@ -29,15 +30,28 @@
 // testdata, vendor, and each name that starts with . or _. It skips a generated file too, so it never rewrites one.
 // A line above the package clause of such a file matches the pattern at https://go.dev/s/generatedcode.
 //
+// Under each directory, it also reads the captures, which package capture writes under testdata/shown. A capture
+// holds what a test saw the program show its user. It reads a Markdown file only when it is given the file's path, so
+// a project names the docs it holds to the limit:
+//
+//	$ go tool style -l . README.md
+//	README.md:3: a sentence that starts here has more than 25 words. Reword it, and split it only between ideas.
+//
+// In a Markdown file, a code span counts as one word. A heading, a code block, a row of a table, an HTML comment and a
+// front matter are not read. A paragraph or a list item ends a sentence, and so does a line of a capture.
+//
 // Where to break a long run of statements into steps is still the writer's call.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
+	"github.com/fwilkerson/practices/internal/prose"
 	"github.com/fwilkerson/practices/internal/style"
 )
 
@@ -51,20 +65,56 @@ func main() {
 
 	wrong := false
 	for _, root := range roots {
-		err := style.Walk(root, func(path string, src []byte) error {
-			printed, err := fix(path, src, *list)
-			wrong = wrong || printed
-
-			return err
-		})
+		printed, err := check(root, *list)
 		if err != nil {
 			log.Fatal(err)
 		}
+
+		wrong = wrong || printed
 	}
 
 	if wrong {
 		os.Exit(1)
 	}
+}
+
+// check styles the Go files under root, a directory, and lists each long sentence of the captures under it. Where
+// root is a Markdown file, it lists that file's long sentences. It reports whether it printed a problem.
+func check(root string, list bool) (bool, error) {
+	if strings.HasSuffix(root, ".md") {
+		return long(root, style.LongDoc)
+	}
+
+	wrong := false
+	err := style.Walk(root, func(path string, src []byte) error {
+		printed, err := fix(path, src, list)
+		wrong = wrong || printed
+
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+
+	captures, err := prose.Captures(root)
+	for _, path := range captures {
+		printed, readErr := long(path, style.LongShown)
+		wrong, err = wrong || printed, errors.Join(err, readErr)
+	}
+
+	return wrong, err
+}
+
+// long prints msg for each sentence of more than 25 words in the Markdown file or the capture at path. It reports
+// whether it printed any.
+func long(path, msg string) (bool, error) {
+	src, err := os.ReadFile(path)
+	problems := style.Long(prose.Text(path, src), msg)
+	for _, p := range problems {
+		fmt.Printf("%s:%d: %s\n", path, p.Line, p.Msg)
+	}
+
+	return len(problems) > 0, err
 }
 
 // fix writes the file at path, which holds src, styled. It prints each problem it cannot fix. With list, it prints
