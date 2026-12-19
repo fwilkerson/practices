@@ -1,0 +1,4 @@
+TestBrokenLinks shows each state below. go test writes this file again on each run.
+-- a doc with two links that name no file --
+docs/order.md:8: the link to ../notes/plan.md names no file. Fix the path, or drop the link.
+docs/order.md:9: the link to gone.md#rules names no file. Fix the path, or drop the link.

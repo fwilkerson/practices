@@ -1,0 +1,3 @@
+TestAfterCall/a_project's_own_check_gets_each_changed_file shows each state below. go test writes this file again on each run.
+-- the report --
+order.go: checked

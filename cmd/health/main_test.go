@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -92,6 +94,29 @@ func TestHealth(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFailures shows the failure of each rule, as go tool health prints it, for a file that fails every rule.
+func TestFailures(t *testing.T) {
+	nested := "func f(a, b int) {\n" + strings.Repeat("for range a {\nif a > b {\n", 3) + strings.Repeat("}\n", 7)
+	long := "func g(a int) {\n" + strings.Repeat("a++\n", 81) + "}\n"
+	twice := "func j(a int) int {\n" + strings.Repeat("a += 1\n", 9) + "return a\n}\n\n" +
+		"func k(b int) int {\n" + strings.Repeat("b += 2\n", 9) + "return b\n}\n"
+	src := "package p\n\n" + nested + long + "func h(a, b, c bool) {\nif a && b || c {\nreturn\n}\n}\n" +
+		"func i(a, b int, c, d string, e bool) {}\n" + twice + "func l(a int) int {\nreturn j(a)\n}\n"
+	failures, err := checkFile("p.go", []byte(src), map[uint64]string{})
+	claim.Must(t, err)
+
+	var shown strings.Builder
+	for _, f := range failures {
+		fmt.Fprintf(&shown, "%s:%d: %s\n", f.path, f.line, f.msg)
+	}
+
+	if len(failures) != 6 {
+		t.Errorf("checkFile found %d failures, want one for each rule:\n%s", len(failures), &shown)
+	}
+
+	capture.Text(t, "a file that fails each rule", shown.String())
 }
 
 // typeCases returns n cases of a type switch, each on its own type, with body as its statements. A %d in body gets the

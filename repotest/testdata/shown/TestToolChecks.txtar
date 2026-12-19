@@ -1,0 +1,38 @@
+TestToolChecks shows each state below. go test writes this file again on each run.
+-- go tool style finds a problem --
+go tool style -l .: exit status 1
+order.go:16: a blank line follows a closing brace
+
+Run go tool style . to fix the formatting and the blank lines. Fix a wide line or a long sentence by hand.
+-- go fix would change the code --
+go fix -diff ./...: <nil>
+-for i := 0; i < 3; i++ {
++for i := range 3 {
+
+Run go fix ./... to apply the changes.
+-- a file scores under 10 --
+go tool health's scores differ (-held +got):
+  map[string]string(
+- 	nil,
++ 	{"order.go": "9"},
+  )
+
+order.go:11: Total takes 5 parameters, over 4
+ 9  order.go
+
+The code changed, so fix the code, or bring the rule to the repository's owner. Never raise a held score by hand.
+-- go tool health cannot run --
+go tool health .: exit status 2
+go: no such tool health
+-- deadcode finds a func --
+order.go:3:6: unreachable func: total
+Delete each func, or call it from a test.
+-- go.mod names no deadcode --
+go: no such tool
+Run go get -tool golang.org/x/tools/cmd/deadcode to add it.
+-- unparam finds a parameter --
+order.go:3:12: total - staff is unused
+Drop each parameter or result, or use it.
+-- go.mod names no unparam --
+go: no such tool
+Run go get -tool mvdan.cc/unparam to add it.

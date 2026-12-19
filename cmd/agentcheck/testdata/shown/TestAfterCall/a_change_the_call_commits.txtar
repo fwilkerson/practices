@@ -1,0 +1,3 @@
+TestAfterCall/a_change_the_call_commits shows each state below. go test writes this file again on each run.
+-- the report --
+order.go:3: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.

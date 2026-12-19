@@ -3,8 +3,10 @@ package repotest
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -34,13 +36,19 @@ Neither does `+"`order.Missing`"+`, though its package exists.
 	if diff := claim.Diff(want, got); diff != "" {
 		t.Errorf("unknownNames' problems differ (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a doc that names two things the code does not declare", strings.Join(got, "\n"))
 }
 
 // TestUnknownNamesNoDoc holds that a pattern that matches no file is an error, so a misspelled path never passes.
 func TestUnknownNamesNoDoc(t *testing.T) {
-	if got, err := unknownNames(t.TempDir(), []string{"README.md"}); err == nil {
-		t.Errorf("unknownNames = %q, nil; want an error for a doc that does not exist", got)
+	root := t.TempDir()
+	got, err := unknownNames(root, []string{"README.md"})
+	if err == nil {
+		t.Fatalf("unknownNames = %q, nil; want an error for a doc that does not exist", got)
 	}
+
+	capture.Text(t, "a doc that does not exist", strings.ReplaceAll(err.Error(), root, "."))
 }
 
 // TestScores reads what go tool health prints: each failure, then the score of each file under 10.

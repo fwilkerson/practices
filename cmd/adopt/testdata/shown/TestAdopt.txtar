@@ -1,0 +1,15 @@
+TestAdopt shows each state below. go test writes this file again on each run.
+-- a first run in a new module --
+$ go run github.com/fwilkerson/practices/cmd/adopt@latest
+wrote style_test.go
+wrote arch_test.go
+wrote README.md
+wrote docs/practices.md
+wrote docs/guide.md
+wrote .claude/agents/prose.md
+wrote CLAUDE.md
+wrote .claude/settings.json
+run go test . at the root, and fix what it finds
+-- a second run, with nothing behind --
+$ go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
+run go test . at the root, and fix what it finds

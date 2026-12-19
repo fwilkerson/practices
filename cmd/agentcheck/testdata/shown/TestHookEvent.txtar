@@ -1,0 +1,3 @@
+TestHookEvent shows each state below. go test writes this file again on each run.
+-- a hook's run with no event --
+agentcheck: reading the hook's event from standard input: EOF

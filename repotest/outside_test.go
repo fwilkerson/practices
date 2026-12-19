@@ -1,8 +1,10 @@
 package repotest
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -57,4 +59,6 @@ replace (
 	if diff := claim.Diff(want, got); diff != "" {
 		t.Errorf("unlisted's problems differ (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "four imports of modules that no row lists", strings.Join(got, "\n"))
 }

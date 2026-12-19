@@ -1,0 +1,4 @@
+TestStaleFacts shows each state below. go test writes this file again on each run.
+-- a doc whose number moved, and a row whose phrase the doc lacks --
+the package doc says "keeps the last 64 KiB", which the code no longer holds. Change the doc and its row together.
+the package doc no longer says "retries 3 times". State it there, or drop its row.

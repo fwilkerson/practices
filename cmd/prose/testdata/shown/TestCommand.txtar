@@ -1,0 +1,54 @@
+TestCommand shows each state below. go test writes this file again on each run.
+-- a module whose pieces none passed --
+$ go tool prose .
+comment  shop.go:6  fcdfb18f8bb11573
+doc      README.md:3  485c045bd19a450d
+doc      README.md:5  c822a0b4b101b69e
+doc      shop.go:1  4510a4d5f7df3c6f
+-- a reply that judges one file of two --
+$ go tool prose -record pieces.txt
+1 passed, and are recorded. 1 failed.
+Pieces left unrecorded: 2. The reply did not judge their file, or its counts do not fit the list. Run go tool prose to list them again, and give that list to the prose agent.
+-- a reply that judged fewer pieces than the list holds --
+$ go tool prose -record pieces.txt
+1 passed, and are recorded. 1 failed.
+shop.go: the reply says it judged 1, but the list holds 2 of the file's pieces
+Pieces left unrecorded: 2. The reply did not judge their file, or its counts do not fit the list. Run go tool prose to list them again, and give that list to the prose agent.
+-- a reply that passed fewer pieces than it left unfailed --
+$ go tool prose -record pieces.txt
+1 passed, and are recorded. 1 failed.
+shop.go: the reply says it passed 1, but it fails no line of 2 of the file's pieces
+Pieces left unrecorded: 2. The reply did not judge their file, or its counts do not fit the list. Run go tool prose to list them again, and give that list to the prose agent.
+-- a reply that fails one piece of four --
+$ go tool prose -record pieces.txt
+3 passed, and are recorded. 1 failed.
+-- the piece that failed --
+$ go tool prose .
+doc      README.md:5  c822a0b4b101b69e
+-- a list that is no list of pieces --
+$ go tool prose -record reply.txt
+prose: line 1 of the list is no line that go tool prose prints: "README.md:5  fail: needed". Give -record the list that go tool prose printed, and the agent's reply on standard input.
+-- a message that no capture holds --
+$ go tool prose -unshown
+shop.go:7: "no such order"
+Show each message in a test, with package capture, or end its line with //prose:internal if no user sees it.
+-- a go.mod that go cannot read --
+$ go tool prose -unshown
+prose: go list: exit status 1
+go: errors parsing go.mod:
+go.mod:1: unknown directive: not
+-- a list of the flags --
+$ go tool prose -h
+Usage of prose:
+  -all
+    	list every piece, passed or not
+  -record string
+    	record each piece that the prose agent's reply passes: give the file that holds the list here, and the reply on standard input
+  -unshown
+    	list each message of the module that no capture holds
+-- an agent file with no last line of the agent's --
+$ go tool prose .
+prose: .claude/agents/prose.md lacks the comment line that ends the practices module's text. Move the file away, run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt, then add your rules at the end of the new file.
+-- an agent file with no section for a doc --
+$ go tool prose .
+prose: .claude/agents/prose.md lacks the section Doc, so it is behind the practices module that go.mod names. Run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt to bring it up to date.

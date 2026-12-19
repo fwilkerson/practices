@@ -10,11 +10,13 @@ go.mod tool lines     go tool guide        prints guide.md
                       go tool size         lines of code, test and comment for each directory
                       go tool inspect      GoLand's inspections, one line for each finding
                       go tool agentcheck   the rules an agent's last tool call broke, for a Claude Code hook
+                      go tool prose        the pieces of text that the prose agent has yet to judge
 
 go run                cmd/adopt            sets a project up with the rest of this table, but inspect
 
 root test             repotest             one line for each check over the whole repository
 package tests         claim                Holds, Must and Diff, for got/want failures
+                      capture              Text and Page, the text a test saw the program show its user
 ```
 
 It needs Go 1.27.2 or later. `go doc -all` on each package is its contract.
@@ -43,6 +45,7 @@ tool (
 	github.com/fwilkerson/practices/cmd/agentcheck
 	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
+	github.com/fwilkerson/practices/cmd/prose
 	github.com/fwilkerson/practices/cmd/size
 	github.com/fwilkerson/practices/cmd/style
 	golang.org/x/tools/cmd/deadcode
@@ -137,9 +140,13 @@ func TestHealth(t *testing.T) { repotest.Health(t, held) }
 func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestParams(t *testing.T) { repotest.Params(t) }
+func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
 
 // held is the score of each file under 10. Each stays until its failures are fixed.
 var held = map[string]string{}
+
+// unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
+var unshown = map[string]int{}
 ```
 
 Each failure names its fix:
@@ -202,8 +209,56 @@ you do.
 - a doc, as a developer who is new to the code
 - the text a program shows, as the program's user
 
-It reports each piece that fails, with the test it fails, and changes nothing. To use it, ask Claude Code to run the
-`prose` agent on a file.
+It reports each piece that fails, with the test it fails and a replacement where it has one. It changes no file. The
+agent that wrote the text takes the replacement or writes its own fix. After two rounds of fixes, it brings what still
+fails to you.
+
+`go tool prose` lists the pieces that the agent has yet to judge, so it never judges unchanged text twice:
+
+```text
+$ go tool prose . > pieces.txt
+$ cat pieces.txt
+comment  order/order.go:10  bb795229cb465ee9
+doc      README.md:3  485c045bd19a450d
+shown    order/testdata/shown/TestRefund.txtar:3  77ab0c9d1e2f3a45
+```
+
+Ask Claude Code to run the `prose` agent on the pieces in `pieces.txt`, and save its reply to `reply.txt`. Then record
+each piece that it passed:
+
+```text
+$ go tool prose -record pieces.txt < reply.txt
+2 passed, and are recorded. 1 failed.
+```
+
+The next run leaves a piece out until its text changes, or the code a comment is about, or the agent's tests for its
+reader. The record lives in your cache directory, so each worktree and session on the machine shares it, and no review
+or merge ever sees it. `go doc ./cmd/prose` says what each kind of piece is.
+
+A test shows the agent what the program shows its user, with package [`capture`](capture):
+
+```go
+func TestRefund(t *testing.T) {
+	out, _ := exec.Command("shop", "refund", "42").CombinedOutput()
+	capture.Text(t, "a refund of an order that does not exist", "$ shop refund 42\n"+string(out))
+}
+```
+
+When the test ends, it writes `testdata/shown/TestRefund.txtar` in its package's directory. Check that file in. Each of
+its lines is a piece that `go tool prose` lists, for the agent to judge as the program's user. `capture.Page` takes
+the HTML of a page, and keeps the text that a user sees.
+
+`repotest.Shown` fails when a file's count of messages that no capture holds differs from its count in `unshown`. A
+message is a string constant that the code passes to text a user sees, such as an argument of `fmt.Errorf`.
+`go tool prose -unshown` lists each one:
+
+```text
+$ go tool prose -unshown
+order/order.go:31: "no order %d"
+Show each message in a test, with package capture, or end its line with //prose:internal if no user sees it.
+```
+
+`unshown` starts empty, so the first `go test` prints each file's count to hold. Lower a count as your tests show more.
 
 Every project gets the same text, down to a comment line that says so. Write your own rules below that line, under
 "This project", such as the words your project gives a meaning, or other text to judge. In a root test,

@@ -1,0 +1,53 @@
+TestMissingHooks/no_settings shows each state below. go test writes this file again on each run.
+-- no settings --
+.claude/settings.json runs no go tool agentcheck for PostToolUse, PostToolUseFailure, PreToolUse, Stop. Add these entries to its hooks, in place of any that runs it now. An agent then learns which rules each tool call broke:
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|Bash|REPL|mcp__goland__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && go tool agentcheck",
+            "statusMessage": "Checking the Go files the call changed"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Edit|Write|Bash|REPL|mcp__goland__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && go tool agentcheck",
+            "statusMessage": "Checking the Go files the call changed"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Bash|REPL|mcp__goland__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && go tool agentcheck"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && go tool agentcheck",
+            "statusMessage": "Checking the repository's Go files"
+          }
+        ]
+      }
+    ]
+  }
+}

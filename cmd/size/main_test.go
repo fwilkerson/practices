@@ -3,12 +3,37 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
+
+// TestCommand runs go tool size as its user does, on two directories, then asks for its flags.
+func TestCommand(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "size")
+	built, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go build: %v\n%s", err, built)
+	}
+
+	dir := t.TempDir()
+	claim.Must(t, os.MkdirAll(filepath.Join(dir, "docs"), 0o755))
+	claim.Must(t, os.MkdirAll(filepath.Join(dir, "order"), 0o755))
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "order", "order.go"), []byte(code), 0o644))
+
+	two := exec.Command(bin, "order", "docs")
+	two.Dir = dir
+	out, err := two.CombinedOutput()
+	claim.Must(t, err)
+	capture.Text(t, "two directories", "$ go tool size order docs\n"+string(out))
+
+	flags, _ := exec.Command(bin, "-h").CombinedOutput()
+	capture.Text(t, "a list of the flags", "$ go tool size -h\n"+strings.ReplaceAll(string(flags), bin, "size"))
+}
 
 func TestLines(t *testing.T) {
 	src := "// Package p\npackage p\n\n/*\nblock\n*/\nvar s = `raw\n\nstring` // trailing\n\n\t// indented\nfunc f() {}"

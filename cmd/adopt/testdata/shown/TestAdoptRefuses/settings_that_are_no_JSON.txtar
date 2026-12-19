@@ -1,0 +1,3 @@
+TestAdoptRefuses/settings_that_are_no_JSON shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: .claude/settings.json: unexpected end of JSON input

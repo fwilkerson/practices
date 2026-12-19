@@ -1,0 +1,3 @@
+TestAdoptRefuses/no_module shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: run it at the root of a Go module: stat go.mod: no such file or directory

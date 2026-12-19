@@ -1,0 +1,4 @@
+TestUnknownNames shows each state below. go test writes this file again on each run.
+-- a doc that names two things the code does not declare --
+docs/order.md:6: `Order.Refund` names nothing in this repository. Fix it, or write it in words.
+docs/order.md:7: `order.Missing` names nothing in this repository. Fix it, or write it in words.

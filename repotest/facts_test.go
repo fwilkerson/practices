@@ -1,8 +1,10 @@
 package repotest
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -29,12 +31,18 @@ func TestStaleFacts(t *testing.T) {
 	if diff := claim.Diff(want, got); diff != "" {
 		t.Errorf("staleFacts' problems differ (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a doc whose number moved, and a row whose phrase the doc lacks", strings.Join(got, "\n"))
 }
 
 // TestStaleFactsNoDoc holds that a directory with no package doc is an error. So a test in the wrong place never
 // passes.
 func TestStaleFactsNoDoc(t *testing.T) {
-	if got, err := staleFacts(t.TempDir(), map[string]bool{"waits 10 s": true}); err == nil {
-		t.Errorf("staleFacts = %q, nil; want an error for a directory with no package doc", got)
+	root := t.TempDir()
+	got, err := staleFacts(root, map[string]bool{"waits 10 s": true})
+	if err == nil {
+		t.Fatalf("staleFacts = %q, nil; want an error for a directory with no package doc", got)
 	}
+
+	capture.Text(t, "a directory with no package doc", strings.ReplaceAll(err.Error(), root, "."))
 }

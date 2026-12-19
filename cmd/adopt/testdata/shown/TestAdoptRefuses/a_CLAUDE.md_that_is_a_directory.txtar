@@ -1,0 +1,3 @@
+TestAdoptRefuses/a_CLAUDE.md_that_is_a_directory shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: read CLAUDE.md: is a directory

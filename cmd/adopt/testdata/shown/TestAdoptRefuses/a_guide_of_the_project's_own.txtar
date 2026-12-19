@@ -1,0 +1,3 @@
+TestAdoptRefuses/a_guide_of_the_project's_own shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: docs/guide.md is the project's own, and adopt writes the guide there: move it first

@@ -1,0 +1,4 @@
+TestHeavyContext shows each state below. go test writes this file again on each run.
+-- a file that imports another, and a file over its limit --
+imports.md:3: the line imports a file into every session. Name the file in words, for the agent that needs it to read.
+long.md holds 6 words, over 5. Every session loads each one, so move what one agent needs into that agent's file. Only the repository's owner raises the limit.

@@ -1,0 +1,6 @@
+TestUnlisted shows each state below. go test writes this file again on each run.
+-- four imports of modules that no row lists --
+example.com/shop imports nodot/sub: use the standard library, or list the module for "." in outside, with the reason in a comment above it.
+example.com/shop/cart imports example.com/logger/sub: use the standard library, or list the module for "cart" in outside, with the reason in a comment above it.
+example.com/shop/cart imports github.com/fwilkerson/practices/sub: use the standard library, or list the module for "cart" in outside, with the reason in a comment above it.
+example.com/shop/till imports example.com/log/sub: use the standard library, or list the module for "till" in outside, with the reason in a comment above it.

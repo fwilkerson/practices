@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices"
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 	"github.com/fwilkerson/practices/internal/agenthook"
 )
@@ -22,9 +23,12 @@ func TestAdopt(t *testing.T) {
 	want := "wrote style_test.go\nwrote arch_test.go\nwrote README.md\nwrote docs/practices.md\n" +
 		"wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
 		"wrote CLAUDE.md\nwrote .claude/settings.json\n" + last
-	if diff := claim.Diff(want, adopt(t, root)); diff != "" {
+	first := adopt(t, root)
+	if diff := claim.Diff(want, first); diff != "" {
 		t.Errorf("the first run's output differs (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a first run in a new module", "$ go run "+module+"/cmd/adopt@latest\n"+first)
 
 	body := read(t, root, "CLAUDE.md")
 	if !claim.Holds(strings.HasPrefix(body, "# shop\n"), strings.Contains(body, "\nRead [docs/guide.md]")) {
@@ -36,9 +40,12 @@ func TestAdopt(t *testing.T) {
 	}
 
 	passes(t, root)
-	if diff := claim.Diff(last, adopt(t, root)); diff != "" {
+	second := adopt(t, root)
+	if diff := claim.Diff(last, second); diff != "" {
 		t.Errorf("the second run's output differs (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a second run, with nothing behind", "$ go run -mod=mod "+module+"/cmd/adopt\n"+second)
 }
 
 // last is the line that each run ends with.
@@ -65,9 +72,12 @@ func TestAdoptKeeps(t *testing.T) {
 		"no root test calls repotest.ProseAgent: add it as go doc " + module + "/repotest shows\n" +
 		"no root test calls repotest.Outside: add it as go doc " + module + "/repotest shows\n" +
 		last
-	if diff := claim.Diff(want, adopt(t, root)); diff != "" {
+	out := adopt(t, root)
+	if diff := claim.Diff(want, out); diff != "" {
 		t.Errorf("the output differs (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a module with files of its own", "$ go run -mod=mod "+module+"/cmd/adopt\n"+out)
 
 	if mod := read(t, root, "go.mod"); !strings.Contains(mod, module+" v0.0.0\n") {
 		t.Errorf("go.mod = %s; want it to keep the version of %s it required", mod, module)
@@ -90,7 +100,8 @@ func TestAdoptKeeps(t *testing.T) {
 func TestAdoptProse(t *testing.T) {
 	t.Parallel()
 	const (
-		// mark is proseMark in full. A project's file holds it, so adopt finds the project's rules by no other line.
+		// mark is practices.ProseMark in full. A project's file holds it, so adopt finds the project's rules by no
+		// other line.
 		mark = "<!-- The practices module owns each line above, and adopt writes over them. This project's own " +
 			"rules go below. -->\n"
 		rule = "## This project\n\nA price is a usual word.\n"
@@ -157,9 +168,12 @@ func TestAdoptRefuses(t *testing.T) {
 
 			var out strings.Builder
 			err := project{root: root, out: &out, version: "v0.9.0"}.adopt()
-			if got := fmt.Sprint(err); !strings.Contains(got, tc.want) {
+			got := fmt.Sprint(err)
+			if !strings.Contains(got, tc.want) {
 				t.Errorf("adopt = %s, want %q", got, tc.want)
 			}
+
+			capture.Text(t, "a refusal", "adopt: "+strings.ReplaceAll(got, root+string(filepath.Separator), ""))
 
 			if left := files(t, root); !maps.Equal(left, tc.files) {
 				t.Errorf("the files differ (-want +got):\n%s", claim.Diff(tc.files, left))
@@ -252,6 +266,29 @@ func TestPackageName(t *testing.T) {
 		if got != want {
 			t.Errorf("packageName of %s = %s, want %s", mod, got, want)
 		}
+	}
+}
+
+// TestCommand runs the command with an argument, then in a directory with no go.mod, as its user may.
+func TestCommand(t *testing.T) {
+	t.Parallel()
+	bin := filepath.Join(t.TempDir(), "adopt")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+
+	for _, tc := range []struct {
+		state string
+		args  []string
+	}{{"an argument", []string{"x"}}, {"a directory with no go.mod", nil}} {
+		cmd := exec.Command(bin, tc.args...)
+		cmd.Dir = t.TempDir()
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Errorf("adopt %s exited 0, want a refusal", tc.args)
+		}
+
+		capture.Text(t, tc.state, strings.TrimSpace("$ adopt "+strings.Join(tc.args, " "))+"\n"+string(out))
 	}
 }
 

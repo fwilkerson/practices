@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 	"github.com/fwilkerson/practices/internal/agenthook"
 )
@@ -38,6 +39,10 @@ func TestMissingHooks(t *testing.T) {
 			got, err := missingHooks(root, tc.checks)
 			claim.Must(t, err)
 
+			if got != "" {
+				capture.Text(t, name, got)
+			}
+
 			switch {
 			case tc.want == "" && got != "":
 				t.Errorf("missingHooks = %q, want no report", got)
@@ -46,6 +51,18 @@ func TestMissingHooks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestMissingHooksNoJSON reads a .claude/settings.json that is no JSON.
+func TestMissingHooksNoJSON(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, ".claude/settings.json", "{")
+	_, err := missingHooks(root, nil)
+	if err == nil {
+		t.Fatal("missingHooks = nil; want an error for settings that are no JSON")
+	}
+
+	capture.Text(t, "settings that are no JSON", err.Error())
 }
 
 // settingsWith returns a .claude/settings.json that holds hooks, one entry for each event.

@@ -1,0 +1,3 @@
+TestAdoptRefuses/a_go.mod_that_requires_another_version shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: go.mod requires github.com/fwilkerson/practices v0.7.0, and this adopt is of v0.9.0: run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt, which is of v0.7.0. To upgrade, run go get github.com/fwilkerson/practices@latest before it

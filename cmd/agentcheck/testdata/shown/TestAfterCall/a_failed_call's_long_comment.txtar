@@ -1,0 +1,3 @@
+TestAfterCall/a_failed_call's_long_comment shows each state below. go test writes this file again on each run.
+-- the report --
+order.go:3: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.

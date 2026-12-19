@@ -13,7 +13,7 @@
 //
 // It leaves the module with:
 //
-//   - go.mod: this module, and a tool line for each command that repotest or a hook runs
+//   - go.mod: this module, and a tool line for each command that repotest, a hook or a developer runs
 //   - style_test.go: a root test that calls each check of repotest but Outside
 //   - arch_test.go: a root test that calls repotest.Outside, for the project to add its own rules to
 //   - docs/guide.md: the guide, as go tool guide prints it
@@ -77,6 +77,7 @@ var toolPaths = []string{
 	module + "/cmd/agentcheck",
 	module + "/cmd/guide",
 	module + "/cmd/health",
+	module + "/cmd/prose",
 	module + "/cmd/size",
 	module + "/cmd/style",
 	"golang.org/x/tools/cmd/deadcode",
@@ -266,9 +267,13 @@ func TestHealth(t *testing.T) { repotest.Health(t, held) }
 func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestParams(t *testing.T) { repotest.Params(t) }
+func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
 
 // held is the score of each file under 10. Each stays until its failures are fixed.
 var held = map[string]string{}
+
+// unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
+var unshown = map[string]int{}
 `
 
 // notName matches each character that a package name never holds.
@@ -485,23 +490,21 @@ func (p project) ownGuide() error {
 // guide brings guideFile to the guide.
 func (p project) guide() error { return p.bring(guideFile, []byte(practices.Guide)) }
 
-// proseFile is the project's copy of the prose agent, with the project's own rules below proseMark.
+// proseFile is the project's copy of the prose agent, with the project's own rules below practices.ProseMark.
 const proseFile = ".claude/agents/prose.md"
 
-// proseMark is the last line of the prose agent's text.
-var proseMark = strings.TrimSpace(practices.ProseAgent[strings.LastIndex(practices.ProseAgent, "<!--"):])
-
-// proseRules is what adopt writes below proseMark in a new proseFile, for the project to add its rules to.
+// proseRules is what adopt writes below practices.ProseMark in a new proseFile, for the project to add its rules to.
 const proseRules = "\n## This project\n"
 
-// ownProse refuses a proseFile that lacks proseMark, since adopt cannot tell the project's rules from the agent's.
+// ownProse refuses a proseFile that lacks practices.ProseMark, since adopt cannot tell the project's rules from the
+// agent's.
 func (p project) ownProse() error {
 	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 
-	if err == nil && !bytes.Contains(held, []byte(proseMark)) {
+	if err == nil && !bytes.Contains(held, []byte(practices.ProseMark)) {
 		err = fmt.Errorf("%s is the project's own: move it, run adopt, then add its rules at the end of the new file",
 			proseFile)
 	}
@@ -509,7 +512,7 @@ func (p project) ownProse() error {
 	return err
 }
 
-// prose brings proseFile to the agent's text, and keeps what is below proseMark.
+// prose brings proseFile to the agent's text, and keeps what is below practices.ProseMark.
 func (p project) prose() error {
 	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -517,7 +520,7 @@ func (p project) prose() error {
 	}
 
 	rules := []byte(proseRules)
-	if _, below, found := bytes.Cut(held, []byte(proseMark)); found {
+	if _, below, found := bytes.Cut(held, []byte(practices.ProseMark)); found {
 		rules = bytes.TrimPrefix(below, []byte("\n"))
 	}
 

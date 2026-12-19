@@ -1,0 +1,15 @@
+TestCommand shows each state below. go test writes this file again on each run.
+-- two directories --
+$ go tool size order docs
+             code   fake   test  bench  generated  comment  test%  comment%
+order/*.go     15      0      0      0          0       10     0%       66%
+order          15      0      0      0          0       10     0%       66%
+
+docs            0      0      0      0          0        0      -         -
+
+total          15      0      0      0          0       10     0%       66%
+-- a list of the flags --
+$ go tool size -h
+Usage of size:
+  -comments
+    	print the comment lines alone, by what each documents

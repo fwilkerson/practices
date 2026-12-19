@@ -1,0 +1,3 @@
+TestBrokenLinksNoDoc shows each state below. go test writes this file again on each run.
+-- a doc that does not exist --
+README.md matches no file under .

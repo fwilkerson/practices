@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -33,13 +34,19 @@ Neither does [a section](gone.md#rules).
 	if diff := claim.Diff(want, got); diff != "" {
 		t.Errorf("brokenLinks' problems differ (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a doc with two links that name no file", strings.Join(got, "\n"))
 }
 
 // TestBrokenLinksNoDoc holds that a pattern that matches no file is an error, so a misspelled path never passes.
 func TestBrokenLinksNoDoc(t *testing.T) {
-	if got, err := brokenLinks(t.TempDir(), []string{"README.md"}); err == nil {
-		t.Errorf("brokenLinks = %q, nil; want an error for a doc that does not exist", got)
+	root := t.TempDir()
+	got, err := brokenLinks(root, []string{"README.md"})
+	if err == nil {
+		t.Fatalf("brokenLinks = %q, nil; want an error for a doc that does not exist", got)
 	}
+
+	capture.Text(t, "a doc that does not exist", strings.ReplaceAll(err.Error(), root, "."))
 }
 
 // TestHeavyContext plants three instruction files. One is within its limit, one imports a file, and one is too long.
@@ -61,6 +68,8 @@ func TestHeavyContext(t *testing.T) {
 	if diff := claim.Diff(want, got); diff != "" {
 		t.Errorf("heavyContext's problems differ (-want +got):\n%s", diff)
 	}
+
+	capture.Text(t, "a file that imports another, and a file over its limit", strings.Join(got, "\n"))
 }
 
 // TestContext runs Context as a root test does, in the directory that holds the file it limits.
@@ -87,3 +96,7 @@ type recorder struct {
 func (*recorder) Helper() {}
 
 func (r *recorder) Error(args ...any) { r.lines = append(r.lines, fmt.Sprint(args...)) }
+
+func (r *recorder) Fatalf(format string, args ...any) {
+	r.lines = append(r.lines, fmt.Sprintf(format, args...))
+}

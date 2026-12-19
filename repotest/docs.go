@@ -53,7 +53,7 @@ func brokenLinks(root string, docs []string) ([]string, error) {
 		}
 
 		for _, doc := range found {
-			lines, err := prose(doc)
+			lines, err := unfenced(doc)
 			if err != nil {
 				return nil, err
 			}
@@ -108,7 +108,7 @@ func heavyContext(root string, limits map[string]int) ([]string, error) {
 			return nil, err
 		}
 
-		lines, err := prose(filepath.Join(root, path))
+		lines, err := unfenced(filepath.Join(root, path))
 		if err != nil {
 			return nil, err
 		}
@@ -131,8 +131,8 @@ func heavyContext(root string, limits map[string]int) ([]string, error) {
 	return problems, nil
 }
 
-// prose returns the lines of the Markdown file at path that sit outside a fenced code block, by line number.
-func prose(path string) (map[int]string, error) {
+// unfenced returns the lines of the Markdown file at path that sit outside a fenced code block, by line number.
+func unfenced(path string) (map[int]string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

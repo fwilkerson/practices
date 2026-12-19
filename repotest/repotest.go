@@ -11,6 +11,7 @@
 //	func TestDead(t *testing.T)   { repotest.Dead(t) }
 //	func TestParams(t *testing.T) { repotest.Params(t) }
 //	func TestAgent(t *testing.T)  { repotest.AgentCheck(t, "go tool layout -l") }
+//	func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
 //
 //	// outside lists the modules that each package may import.
 //	func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
@@ -21,6 +22,9 @@
 //
 //	// held is the score of each file under 10. Each stays until its failures are fixed.
 //	var held = map[string]string{"internal/feed/feed.go": "9"}
+//
+//	// unshown is the count of messages in each file that no capture holds.
+//	var unshown = map[string]int{"cmd/feed/main.go": 3}
 //
 // Each test reads the working directory, which go test sets to the test's own directory. So the test file sits at
 // the repository's root. [Style] and [Health] run this module's commands with go tool, so the project's go.mod

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -40,3 +41,70 @@ func TestListed(t *testing.T) {
 }
 
 func (r *recorder) Errorf(format string, args ...any) { r.Error(fmt.Sprintf(format, args...)) }
+
+// TestToolChecks runs each check that runs the go command, with a stand-in for it that prints what the tool would.
+func TestToolChecks(t *testing.T) {
+	held := func(t testing.TB) { Health(t, nil) }
+	for _, tc := range []struct {
+		state, script string
+		check         func(testing.TB)
+	}{
+		{"go tool style finds a problem", "echo 'order.go:16: a blank line follows a closing brace'; exit 1", Style},
+		{"go fix would change the code", "echo '-for i := 0; i < 3; i++ {'; echo '+for i := range 3 {'", Modern},
+		{"a file scores under 10", "echo 'order.go:11: Total takes 5 parameters, over 4'; echo ' 9  order.go'; exit 1",
+			held},
+		{"go tool health cannot run", "echo 'go: no such tool health' >&2; exit 2", held},
+		{"deadcode finds a func", "echo 'order.go:3:6: unreachable func: total'", Dead},
+		{"go.mod names no deadcode", "echo 'go: no such tool' >&2; exit 2", Dead},
+		{"unparam finds a parameter", "echo 'order.go:3:12: total - staff is unused'; exit 1", Params},
+		{"go.mod names no unparam", "echo 'go: no such tool' >&2; exit 2", Params},
+	} {
+		bin := t.TempDir()
+		write(t, bin, "go", "#!/bin/sh\n"+tc.script+"\n")
+		claim.Must(t, os.Chmod(filepath.Join(bin, "go"), 0o755))
+		t.Setenv("PATH", bin)
+
+		var got recorder
+		tc.check(&got)
+		if len(got.lines) == 0 {
+			t.Errorf("%s: the check reported nothing", tc.state)
+		}
+
+		capture.Text(t, tc.state, strings.Join(got.lines, "\n"))
+	}
+}
+
+// TestCopies runs Guide and ProseAgent on a missing copy, then on a copy that differs.
+func TestCopies(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, state := range []string{"a missing copy", "a copy that differs"} {
+		var got recorder
+		Guide(&got, "docs/guide.md")
+		ProseAgent(&got)
+		if len(got.lines) != 2 {
+			t.Errorf("%s: Guide and ProseAgent reported %q, want a problem each", state, got.lines)
+		}
+
+		capture.Text(t, state, strings.Join(got.lines, "\n"))
+		write(t, ".", "docs/guide.md", "# Guide\n")
+		write(t, ".", ".claude/agents/prose.md", "# Prose\n")
+	}
+}
+
+// TestShownReports runs Shown on a module that holds a message no capture holds, and a capture whose test is gone.
+func TestShownReports(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27\n")
+	write(t, root, "shop.go", "package shop\n\nimport \"fmt\"\n\n// Refund refunds.\n"+
+		"func Refund(id int) error { return fmt.Errorf(\"no order %d\", id) }\n")
+	write(t, root, "testdata/shown/TestGone.txtar", "TestGone shows each state below.\n-- a state --\nHi\n")
+	t.Chdir(root)
+
+	var got recorder
+	Shown(&got, nil)
+	if len(got.lines) != 2 {
+		t.Errorf("Shown reported %q, want a stale capture and a message", got.lines)
+	}
+
+	capture.Text(t, "a stale capture, and a message no capture holds", strings.Join(got.lines, "\n"))
+}

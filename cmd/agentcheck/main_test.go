@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
@@ -151,9 +152,25 @@ func TestHookEvent(t *testing.T) {
 		t.Errorf("event = %+v; want the PreToolUse of call t1", in)
 	}
 
-	if _, err := event(true, strings.NewReader("")); err == nil {
-		t.Error("a hook's run with no event returned no error")
+	_, err = event(true, strings.NewReader(""))
+	if err == nil {
+		t.Fatal("a hook's run with no event returned no error")
 	}
+
+	capture.Text(t, "a hook's run with no event", "agentcheck: "+err.Error())
+}
+
+// TestModulePath reads a go.mod that declares no module.
+func TestModulePath(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, "go.mod"), "go 1.27\n")
+	_, err := modulePath(dir)
+	if err == nil {
+		t.Fatal("modulePath = nil for a go.mod with no module line, want an error")
+	}
+
+	capture.Text(t, "a go.mod with no module line", "agentcheck: "+strings.ReplaceAll(err.Error(), dir, "/src/shop"))
 }
 
 // run sets up fresh checkouts, runs the hook as Claude Code would around a tool call, and checks its report. A Stop
@@ -184,6 +201,10 @@ func (tc hookCase) run(t *testing.T) {
 
 	got, err := run(in, r.project, checks)
 	claim.Must(t, err)
+	if got != "" {
+		capture.Text(t, "the report", strings.ReplaceAll(got, filepath.Dir(r.project), "/src"))
+	}
+
 	switch {
 	case tc.want == "" && got != "":
 		t.Errorf("got %q, want no report", got)

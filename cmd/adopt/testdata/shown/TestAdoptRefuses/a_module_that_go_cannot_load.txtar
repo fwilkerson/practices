@@ -1,0 +1,5 @@
+TestAdoptRefuses/a_module_that_go_cannot_load shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: go mod tidy: exit status 1
+go: example.com/shop imports
+	example.com/gone: example.com/gone@v0.0.0-00010101000000-000000000000: replacement directory ./gone does not exist

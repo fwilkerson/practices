@@ -17,3 +17,8 @@ func TestHealth(t *testing.T) { repotest.Health(t, nil) }
 func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestParams(t *testing.T) { repotest.Params(t) }
+func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
+
+// unshown is the count of messages in each file that no capture holds. Inspect needs a licensed GoLand, which CI
+// lacks, so no test runs it.
+var unshown = map[string]int{"cmd/inspect/main.go": 2}

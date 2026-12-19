@@ -123,6 +123,8 @@ func isolate(dir string) (string, error) {
 	}
 
 	props := filepath.Join(dir, "idea.properties")
+	// GoLand reads the properties, and no user does.
+	//prose:internal
 	body := fmt.Sprintf("idea.config.path=%s\nidea.system.path=%s\nidea.log.path=%s\nidea.plugins.path=%s\n",
 		config, filepath.Join(dir, "system"), filepath.Join(dir, "log"), filepath.Join(settings, "plugins"))
 	return props, os.WriteFile(props, []byte(body), 0o600)

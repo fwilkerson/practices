@@ -1,0 +1,11 @@
+TestShownReports shows each state below. go test writes this file again on each run.
+-- a stale capture, and a message no capture holds --
+testdata/shown/TestGone.txtar: no test of its package has the name of this capture. Delete the file, or rename it for the test that writes it now.
+the count of messages that no capture holds differs (-held +got):
+  map[string]int(
+- 	nil,
++ 	{"shop.go": 1},
+  )
+
+shop.go:6: "no order %d"
+Show each new message in a test, with package capture, or end its line with //prose:internal if no user sees it. Where a count fell, lower it in held.

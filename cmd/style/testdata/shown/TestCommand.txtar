@@ -1,0 +1,20 @@
+TestCommand shows each state below. go test writes this file again on each run.
+-- a file that breaks each rule --
+$ go tool style -l .
+order/order.go:1: the file is not formatted as gofmt formats it
+order/order.go:5: the line is wider than 120 columns
+order/order.go:5: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
+order/order.go:11: a blank line follows a closing brace
+order/order.go:13: an if sits directly under the statement it checks
+order/order.go:14: the line is wider than 120 columns
+order/order.go:16: a blank line follows a closing brace
+order/order.go:19: a blank line follows a closing brace
+-- a fix of the rules that style fixes --
+$ go tool style .
+order/order.go:5: the line is wider than 120 columns
+order/order.go:5: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
+order/order.go:14: the line is wider than 120 columns
+-- a list of the flags --
+$ go tool style -h
+Usage of style:
+  -l	list what is wrong and change nothing

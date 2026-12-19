@@ -1,0 +1,3 @@
+TestModulePath shows each state below. go test writes this file again on each run.
+-- a go.mod with no module line --
+agentcheck: /src/shop/go.mod declares no module

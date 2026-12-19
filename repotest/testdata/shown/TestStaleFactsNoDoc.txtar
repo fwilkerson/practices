@@ -1,0 +1,3 @@
+TestStaleFactsNoDoc shows each state below. go test writes this file again on each run.
+-- a directory with no package doc --
+no Go file in . has a package doc

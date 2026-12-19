@@ -1,0 +1,3 @@
+TestMissingHooksNoJSON shows each state below. go test writes this file again on each run.
+-- settings that are no JSON --
+.claude/settings.json: unexpected end of JSON input
