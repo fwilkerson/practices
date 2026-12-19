@@ -96,7 +96,7 @@ order/order.go:16: Total has a condition with 2 of && and ||
 
 $ go tool style -l .
 order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
-order/order.go:16: a blank line follows a closing brace
+order/order.go:16: the line breaks this rule: a blank line follows a closing brace
 
 $ go tool style .
 order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.

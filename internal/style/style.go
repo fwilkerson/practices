@@ -78,8 +78,8 @@ func skip(root, path string) bool {
 }
 
 const (
-	needsBlank = "a blank line follows a closing brace"
-	extraBlank = "an if sits directly under the statement it checks"
+	needsBlank = "the line breaks this rule: a blank line follows a closing brace"
+	extraBlank = "the line breaks this rule: an if sits directly under the statement it checks"
 	tooWide    = "the line is wider than 120 columns"
 	tooLong    = "a sentence in this comment has more than 25 words. Reword it, and split it only between ideas."
 	notGofmt   = "the file is not formatted as gofmt formats it"

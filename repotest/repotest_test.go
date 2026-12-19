@@ -50,7 +50,8 @@ func TestToolChecks(t *testing.T) {
 		state, script string
 		check         func(testing.TB)
 	}{
-		{"go tool style finds a problem", "echo 'order.go:16: a blank line follows a closing brace'; exit 1", style},
+		{"go tool style finds a problem", "echo 'order.go:16: the line breaks this rule: a blank line follows a closing brace'; exit 1",
+			style},
 		{"go fix would change the code", "echo '-for i := 0; i < 3; i++ {'; echo '+for i := range 3 {'", Modern},
 		{"a file scores under 10", "echo 'order.go:11: Total takes 5 parameters, over 4'; echo ' 9  order.go'; exit 1",
 			held},

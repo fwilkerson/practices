@@ -106,7 +106,7 @@ func TestAtStop(t *testing.T) {
 		"a stop holds back for a rule go tool style fixes": {
 			given: write("order.go", noBlank),
 			in:    stop(false),
-			want:  "go tool style . fixes the formatting and the blank lines:\norder.go:7: a blank line follows",
+			want:  "go tool style . fixes the formatting and the blank lines:\norder.go:7: the line breaks this rule: a blank line follows",
 		},
 		"a stop leaves a generated file alone": {
 			given: write("query.go", generated+noBlank),
@@ -138,7 +138,7 @@ func TestByHand(t *testing.T) {
 	claim.Must(t, err)
 	got, err := run(in, moduleRoot(filepath.Join(r.project, "cart")), nil)
 	claim.Must(t, err)
-	if want := "order.go:7: a blank line follows"; !strings.Contains(got, want) {
+	if want := "order.go:7: the line breaks this rule: a blank line follows"; !strings.Contains(got, want) {
 		t.Errorf("by hand, got %q, want %q", got, want)
 	}
 }
