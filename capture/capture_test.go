@@ -54,6 +54,35 @@ func TestTextEachRun(t *testing.T) {
 	}
 }
 
+// TestTextKeepsAnUnchangedCapture holds that a run which shows what the capture holds leaves the file and its
+// directory untouched. go test keeps a package's result by the times of the files its tests read. A capture written
+// again on each run would lose that result.
+func TestTextKeepsAnUnchangedCapture(t *testing.T) {
+	was := dir
+	dir = t.TempDir()
+	t.Cleanup(func() { dir = was })
+	show := func() (file, shown os.FileInfo) {
+		run := &named{TB: t, name: "TestShop"}
+		Text(run, "an empty cart", "Your cart is empty.")
+		run.end()
+		file, err := os.Stat(filepath.Join(dir, "testdata", "shown", "TestShop.txtar"))
+		claim.Must(t, err)
+		shown, err = os.Stat(filepath.Join(dir, "testdata", "shown"))
+		claim.Must(t, err)
+		return file, shown
+	}
+
+	file, shown := show()
+	fileAgain, shownAgain := show()
+	if !os.SameFile(file, fileAgain) || !file.ModTime().Equal(fileAgain.ModTime()) {
+		t.Errorf("the second run wrote the capture again, though it showed the same states")
+	}
+
+	if !shown.ModTime().Equal(shownAgain.ModTime()) {
+		t.Errorf("the second run moved the time of testdata/shown from %v to %v", shown.ModTime(), shownAgain.ModTime())
+	}
+}
+
 // named is a test of the name it holds, such as a run of an earlier go test. It runs its cleanups when it ends.
 type named struct {
 	testing.TB

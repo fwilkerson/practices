@@ -22,7 +22,9 @@
 //	shop: no order 42. Run shop orders to list them.
 //
 // A capture holds the states in the order the test showed them. Each run of the test that passes writes the whole file
-// again. So the file holds the states of the last run that passed. A test that fails writes nothing. A subtest writes a
+// again, unless the file holds those states already. So the file holds the states of the last run that passed. A run
+// that shows nothing new leaves the file's time as it was. So go test's cache keeps the result of each package that
+// read the file. A test that fails writes nothing. A subtest writes a
 // file of its own, in a directory named for its parent. In a file's name, an underscore stands for each character of
 // the test's name that go get refuses, such as a quote. A dash starts a part of the name that is empty, or that starts
 // with a dot or an underscore. Check each capture in. Then a review shows how the text a user sees changed, and
@@ -39,6 +41,7 @@
 package capture
 
 import (
+	"bytes"
 	"cmp"
 	"os"
 	"path/filepath"
@@ -102,9 +105,13 @@ func Page(t testing.TB, state, page string) {
 	Text(t, state, visible(page))
 }
 
-// writeFile writes body to the file at path, and makes the directories above it. It renames a new file into place,
-// so a test of another package that reads the file never reads half of it.
+// writeFile writes body to the file at path, unless the file holds body already, and makes the directories above it.
+// It renames a new file into place, so a test of another package that reads the file never reads half of it.
 func writeFile(path string, body []byte) error {
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, body) {
+		return nil
+	}
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
