@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // A capture is a file of captureDir, under the directory of its test's package, whose name ends in captureExt.
@@ -19,10 +20,26 @@ const captureDir, captureExt = "testdata/shown", ".txtar"
 type State struct{ Name, Text string }
 
 // CaptureFile returns the path of the capture that test writes, under the directory of test's package. test is a
-// name as testing.T's Name returns it.
+// name as testing.T's Name returns it. An underscore stands for each character that go get refuses in a file's name,
+// such as a quote, so a module can hold the capture.
 func CaptureFile(test string) string {
-	return filepath.Join(filepath.FromSlash(captureDir), filepath.FromSlash(test)+captureExt)
+	name := strings.ReplaceAll(strings.Map(fetched, test), "./", "_/")
+
+	return filepath.Join(filepath.FromSlash(captureDir), filepath.FromSlash(name)+captureExt)
 }
+
+// fetched returns r where go get takes r in a file's path, and an underscore elsewhere. The rule is that of
+// module.CheckFilePath, in golang.org/x/mod: a letter, or a character of fetchedMarks.
+func fetched(r rune) rune {
+	if unicode.IsLetter(r) || strings.ContainsRune(fetchedMarks, r) {
+		return r
+	}
+
+	return '_'
+}
+
+// fetchedMarks holds each character but a letter that go get takes in a file's path.
+const fetchedMarks = "/!#$%&()+,-.=@[]^_{}~ 0123456789"
 
 // isCapture reports whether the file at path is a capture.
 func isCapture(path string) bool {

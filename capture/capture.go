@@ -21,11 +21,12 @@
 //	$ shop refund 42
 //	shop: no order 42. Run shop orders to list them.
 //
-// A capture holds the states in the order the test showed them. Each run of the test that passes writes the whole
-// file again. So the file holds the states of the last run that passed. A test that fails writes nothing. A subtest
-// writes a file of its own, in a directory named for its parent. Check each capture in. Then a review shows how the
-// text a user sees changed, and repotest.Shown reads in CI what it reads on your machine. A test replaces a value
-// that changes on each run, such as an id or a time, before it passes the text.
+// A capture holds the states in the order the test showed them. Each run of the test that passes writes the whole file
+// again. So the file holds the states of the last run that passed. A test that fails writes nothing. A subtest writes a
+// file of its own, in a directory named for its parent. In a file's name, an underscore stands for each character of
+// the test's name that go get refuses, such as a quote. Check each capture in. Then a review shows how the text a user
+// sees changed, and repotest.Shown reads in CI what it reads on your machine. A test replaces a value that changes on
+// each run, such as an id or a time, before it passes the text.
 //
 // Page turns HTML into the text a user sees, in the order of the source. Each block, such as a heading, a paragraph
 // or a list item, is a line. It leaves out tags, scripts, styles, templates and comments. It leaves out an element

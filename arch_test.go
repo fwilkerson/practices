@@ -13,4 +13,8 @@ func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 var outside = map[string][]string{
 	// Diff shows how two values differ.
 	"claim": {"github.com/google/go-cmp"},
+	// CheckFilePath is go get's rule for a file's name. A test holds each capture's name to it.
+	"internal/prose": {"golang.org/x/mod"},
+	// CheckDir lists each file of this module that go get refuses. TestFetch fails on one.
+	".": {"golang.org/x/mod"},
 }

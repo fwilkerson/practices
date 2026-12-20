@@ -4,6 +4,9 @@ package practices_test
 import (
 	"testing"
 
+	"golang.org/x/mod/zip"
+
+	"github.com/fwilkerson/practices/claim"
 	"github.com/fwilkerson/practices/repotest"
 )
 
@@ -18,6 +21,17 @@ func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestParams(t *testing.T) { repotest.Params(t) }
 func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
+
+// TestFetch fails on a file that go get refuses, such as one whose name holds a quote. A project then cannot
+// require the release that holds the file.
+func TestFetch(t *testing.T) {
+	files, err := zip.CheckDir(".")
+	claim.Must(t, err)
+
+	if err := files.Err(); err != nil {
+		t.Errorf("go get would refuse this module: %v. Rename each file that the error names.", err)
+	}
+}
 
 // unshown is the count of messages in each file that no capture holds. Inspect needs a licensed GoLand, which CI
 // lacks, so no test runs it.
