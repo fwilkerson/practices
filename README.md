@@ -8,11 +8,10 @@ go.mod tool lines     go tool guide        prints guide.md
                       go tool health       scores each file from 10 to 1, by six counted rules
                       go tool style        the rules gofmt leaves out, fixed where it can
                       go tool size         lines of code, test and comment for each directory
-                      go tool inspect      GoLand's inspections, one line for each finding
                       go tool agentcheck   the rules an agent's last tool call broke, for a Claude Code hook
                       go tool prose        the pieces of text that the prose agent has yet to judge
 
-go run                cmd/adopt            sets a project up with the rest of this table, but inspect
+go run                cmd/adopt            sets a project up with the rest of this table
 
 root test             repotest             one line for each check over the whole repository
 package tests         claim                Holds, Must and Diff, for got/want failures
@@ -63,9 +62,6 @@ or behind, and prints each new check that your root tests do not call:
 go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
 ```
 
-It leaves out `inspect`, which needs a licensed GoLand. To add it, run
-`go get -tool github.com/fwilkerson/practices/cmd/inspect`.
-
 ## Run them
 
 Each sample below ran on lines 10 to 21 of this file, `order/order.go`:
@@ -107,15 +103,10 @@ docs       0      0      0      0          0        0      -         -
 order     15      0     13      0          0        3    86%       10%
 *.go       0      0     12      0          0        1      -        8%
 .         15      0     25      0          0        4   166%       10%
-
-$ go tool inspect
-.../shop/order/order.go:11: Unused function <code>Total</code> (GoUnusedExportedFunction)
-.../shop/order/order.go:11: Unused parameter <code>staff</code> (GoUnusedParameter)
 ```
 
-Health, style -l and inspect exit 1 when they find something. Style without -l fixes the formatting and the blank
-lines in place, and lists what it left. Inspect runs on macOS alone, and needs a licensed GoLand in
-`/Applications/GoLand.app`, or the install that its -app flag names. The other commands need only Go.
+Health and style -l exit 1 when they find something. Style without -l fixes the formatting and the blank lines in
+place, and lists what it left. Each command needs only Go.
 
 ## Hold the repository to them
 

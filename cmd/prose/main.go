@@ -52,7 +52,7 @@
 // With -unshown, it lists each message of the module's code that no capture holds, and exits 1 if it lists one:
 //
 //	$ go tool prose -unshown
-//	cmd/inspect/main.go:107: "no GoLand settings under %s"
+//	order/order.go:31: "no order %d"
 //	Show each message in a test, with package capture, or end its line with //prose:internal if no user sees it.
 //
 // A message is a string constant that shows text, as the argument of a call or the value of a field. It sits in a Go

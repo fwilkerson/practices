@@ -33,6 +33,5 @@ func TestFetch(t *testing.T) {
 	}
 }
 
-// unshown is the count of messages in each file that no capture holds. Inspect needs a licensed GoLand, which CI
-// lacks, so no test runs it.
-var unshown = map[string]int{"cmd/inspect/main.go": 2}
+// unshown is the count of messages in each file that no capture holds.
+var unshown = map[string]int{}

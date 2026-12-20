@@ -41,8 +41,6 @@
 // refuses settings or a CLAUDE.md it cannot read, and a style_test.go that calls no repotest. It refuses a
 // docs/guide.md that is no copy of the guide, and a prose.md that lacks the last line of the agent's text. A refusal
 // leaves each file as it was. So does a module that go get cannot fetch, or that go mod tidy cannot load.
-//
-// It leaves out the tool line of inspect, which needs a licensed GoLand.
 package main
 
 import (
