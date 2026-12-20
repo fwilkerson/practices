@@ -21,8 +21,9 @@ type State struct{ Name, Text string }
 
 // CaptureFile returns the path of the capture that test writes, under the directory of test's package. test is a
 // name as testing.T's Name returns it. An underscore stands for each character that go get refuses in a file's name,
-// such as a quote, so a module can hold the capture. A dash starts each part of the path that go tool prose would
-// skip. Such a part is empty, or starts with a dot or an underscore.
+// such as a quote, so a module can hold the capture. A dash starts each part of the path that is empty, or starts
+// with a dot or an underscore. go tool prose skips a directory whose name starts so, and filepath.Join drops an
+// empty part.
 func CaptureFile(test string) string {
 	parts := strings.Split(strings.ReplaceAll(strings.Map(fetched, test), "./", "_/"), "/")
 	for i, part := range parts {

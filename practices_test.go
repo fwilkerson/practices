@@ -1,4 +1,4 @@
-// Package practices_test holds this repository to the rules its own commands check.
+// Package practices_test holds this repository to its own repotest checks, and to go get's rules for a module's files.
 package practices_test
 
 import (
