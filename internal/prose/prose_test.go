@@ -326,6 +326,9 @@ func TestText(t *testing.T) {
 		"a heading ends a sentence":                {"doc.md", words(13) + "\n# " + words(13) + "\n" + words(13) + "\n", nil},
 		"a code block and a table are no text":     {"doc.md", "```\n" + words(30) + "\n```\n\n| " + words(30) + " |\n", nil},
 		"a line of a capture":                      {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(26) + "\n", []int{3}},
+		"two clauses of a capture's line":          {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "end: " + words(13) + "end; " + words(13) + "\n", nil},
+		"a long clause of a capture's line":        {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + "shop: " + words(26) + "\n", []int{3}},
+		"a colon inside a word of a capture":       {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "at 12:30 " + words(13) + "\n", []int{3}},
 		"two lines of a capture":                   {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "\n" + words(13) + "\n", nil},
 	} {
 		var got []int

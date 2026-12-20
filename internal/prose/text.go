@@ -31,15 +31,22 @@ type textLine struct {
 	text string
 }
 
-// captureText returns each line of a state in src, a capture, with an empty line after it.
+// captureText returns each clause of each line of a state in src, a capture, with an empty line after it. A clause
+// ends where its line does, or at a colon or a semicolon that a space follows. So each part of a message that chains
+// them, as a Go error does, is counted alone.
 func captureText(src string) []textLine {
 	var lines []textLine
 	for _, l := range captureLines(src) {
-		lines = append(lines, textLine{l.line, l.text}, textLine{l.line, ""})
+		for _, clause := range clauseEnd.Split(l.text, -1) {
+			lines = append(lines, textLine{l.line, clause}, textLine{l.line, ""})
+		}
 	}
 
 	return lines
 }
+
+// clauseEnd matches the end of a clause within a line of a capture.
+var clauseEnd = regexp.MustCompile(`[:;] `)
 
 // markdownText returns each line of a paragraph or a list item in src, a Markdown file, as plain words. An empty
 // line stands for each other line, and comes before the first line of a list item.

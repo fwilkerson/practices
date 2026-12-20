@@ -38,7 +38,9 @@
 //	README.md:3: a sentence that starts here has more than 25 words. Reword it, and split it only between ideas.
 //
 // In a Markdown file, a code span counts as one word. A heading, a code block, a row of a table, an HTML comment and a
-// front matter are not read. A paragraph or a list item ends a sentence, and so does a line of a capture.
+// front matter are not read. A paragraph or a list item ends a sentence, and so does a line of a capture. In a capture,
+// a colon or a semicolon that a space follows ends one too. So each clause of a message that chains them, as a Go error
+// does, is counted alone.
 //
 // Where to break a long run of statements into steps is still the writer's call.
 package main
