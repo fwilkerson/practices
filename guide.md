@@ -131,6 +131,10 @@ each limit.
 - Prose that repeats an example gets cut.
 - State each fact in one place. Cut a sentence that another doc states, or that a check enforces with the fix.
 - A doc that states a number goes stale when the number moves. Change both in one commit.
+- A doc's reader has not opened the code. Put every noun on the page: no pronoun or possessive stands for a thing its
+  sentence does not name.
+- Use the word a programmer expects for a mechanism, such as cache, retry or parse.
+- An instruction file states what good looks like, and names the file that shows the pattern.
 
 ### Where a sentence goes
 
@@ -150,18 +154,10 @@ Change the README in the same commit as the code it describes. A stale doc is a 
 
 ### Comments
 
-- Write for the reader of the text. A comment's reader has the code open. A doc's reader has not opened the code,
-  and the reader of text the program shows never will.
-- A doc comment starts with the name it documents and says what the thing is for.
-- Elsewhere, a comment marks a trap, or says why a line that looks wrong is right.
-- Say only what the code and its names cannot.
-- A comment says what the code does now. Leave what the code was, and why it changed, to the commit message.
-- Write plain, complete sentences, each with one idea. Write each as you'd say it to a colleague: a subject, a plain
-  verb, and the domain's words.
-- In a doc, put every noun on the page. No pronoun or possessive stands for a thing its sentence does not name.
-- In a doc, use the word a programmer expects for a mechanism, such as cache, retry or parse.
-- A func's doc says what the caller gets back, and when, by the names of its parameters and results.
-- An instruction file states what good looks like, and names the file that shows the pattern.
+- Say what the thing is for, in one or two short, plain sentences, as you would tell a colleague who has the code open.
+  Leave out what the code shows.
+- A func's doc also says what the caller gets back, and when, where the signature leaves that open.
+- Say what the code does now. Leave what it was, and why it changed, to the commit message.
 
 ## Tests
 

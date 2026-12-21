@@ -2,7 +2,7 @@
 name: prose
 description: Judges text an agent wrote, as the reader the text is for. It judges a code comment as a developer with the code open, a doc as a developer new to the code, and text the program shows as its user. It reports each piece that fails, with a replacement where it has one, and changes no file. Give it the list that go tool prose prints, or the files or the lines to judge. Take a replacement or write your own fix. After two rounds of fixes, bring a piece that still fails to the developer.
 tools: Read, Grep, Glob
-model: opus
+model: sonnet
 effort: medium
 ---
 
