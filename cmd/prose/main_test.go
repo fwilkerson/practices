@@ -21,6 +21,11 @@ var shop = map[string]string{
 		"var ErrNoOrder = errors.New(\"no such order\")\n",
 }
 
+// labels is a labels sheet of two test items: a comment that fails, and a doc that passes.
+const labels = "## 1. comment: order.go:3\n\nUse: test\nPiece: Total is what\nVerdict: fail\n\n" +
+	"```go\n// Total is what the order costs.\nfunc Total() int { return 1 }\n```\n\n" +
+	"## 2. doc: README.md:3\n\nUse: test\nPiece: Shop sells\nVerdict: pass\n\n```text\nShop sells food.\n```\n"
+
 // TestCommand lists the pieces of shop, records a reply that fails one, and lists them again. Each run of the
 // command has a home of its own, so its record starts empty.
 func TestCommand(t *testing.T) {
@@ -70,6 +75,14 @@ func TestCommand(t *testing.T) {
 	run(dir, "a message that no capture holds", "", "-unshown")
 	run(home, "a go.mod that go cannot read", "", "-unshown")
 	run(dir, "a list of the flags", "", "-h")
+
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "labels.md"), []byte(labels), 0o644))
+	run(dir, "the test items of a labels sheet", "", "-labels", "labels.md")
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "verdicts.txt"), []byte("blind.md:19  fail: clear\n"), 0o644))
+	run(dir, "a reply that fails the pass and misses the fail", "", "-score", "labels.md", "verdicts.txt")
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "labels.md"), []byte(strings.Replace(labels, "Piece: Total",
+		"Piece: Sum", 1)), 0o644))
+	run(dir, "a labels sheet whose Piece is in no line", "", "-labels", "labels.md")
 
 	agent := filepath.Join(dir, ".claude", "agents", "prose.md")
 	claim.Must(t, os.MkdirAll(filepath.Dir(agent), 0o755))

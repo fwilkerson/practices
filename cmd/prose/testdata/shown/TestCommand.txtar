@@ -1,10 +1,10 @@
 TestCommand shows each state below. go test writes this file again on each run.
 -- a module whose pieces none passed --
 $ go tool prose .
-comment  shop.go:6  fcdfb18f8bb11573
-doc      README.md:3  485c045bd19a450d
-doc      README.md:5  c822a0b4b101b69e
-doc      shop.go:1  4510a4d5f7df3c6f
+comment  shop.go:6  76f8a140b7e98f4d
+doc      README.md:3  6cd792a3bdfad8b0
+doc      README.md:5  822c3320d1743be8
+doc      shop.go:1  f7e4af439e1ff4b6
 -- a reply that judges one file of two --
 $ go tool prose -record pieces.txt
 1 passed, and are recorded. 1 failed.
@@ -24,7 +24,7 @@ $ go tool prose -record pieces.txt
 3 passed, and are recorded. 1 failed.
 -- the piece that failed --
 $ go tool prose .
-doc      README.md:5  c822a0b4b101b69e
+doc      README.md:5  822c3320d1743be8
 -- a list that is no list of pieces --
 $ go tool prose -record reply.txt
 prose: line 1 of the list is no line that go tool prose prints: "README.md:5  fail: needed". Give -record the list that go tool prose printed, and the agent's reply on standard input.
@@ -42,10 +42,45 @@ $ go tool prose -h
 Usage of prose:
   -all
     	list every piece, passed or not
+  -labels string
+    	print the test items of the labels sheet named here, with no verdict, for the prose agent to judge
   -record string
     	record each piece that the prose agent's reply passes: give the file that holds the list here, and the reply on standard input
+  -score string
+    	score the prose agent's replies, the files named after the flags, against the labels sheet named here
   -unshown
     	list each message of the module that no capture holds
+-- the test items of a labels sheet --
+$ go tool prose -labels labels.md
+# Pieces to judge
+
+Judge each piece below as its reader, by the tests that your text gives that reader. The block under each piece is all the code and text there is, so read no other file. Name a piece by blind.md and the line its item names. End with one line, "blind.md  judged N, passed M".
+
+## 1. comment
+
+The piece is at blind.md:10. Its smells: is what. Rule on each, by quoting its sentence.
+
+```go
+// Total is what the order costs.
+func Total() int { return 1 }
+```
+
+## 2. doc
+
+The piece is at blind.md:19.
+
+```text
+Shop sells food.
+```
+-- a reply that fails the pass and misses the fail --
+$ go tool prose -score labels.md verdicts.txt
+run 1: failed 0 of the 1 pieces you failed, and passed 0 of the 1 you passed
+#1, which you failed: passed in 1 of 1 runs
+#2, which you passed: failed in 1 of 1 runs
+smells mark 1 of the 1 pieces you failed, and 0 of the 1 you passed
+-- a labels sheet whose Piece is in no line --
+$ go tool prose -labels labels.md
+prose: item 1 of the labels: its Piece, "Sum is what", is in no line of its block
 -- an agent file with no last line of the agent's --
 $ go tool prose .
 prose: .claude/agents/prose.md lacks the comment line that ends the practices module's text. Move the file away, run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt, then add your rules at the end of the new file.

@@ -8,7 +8,8 @@
 // Before a call, it saves a checksum of each Go file that differs from HEAD, in each checkout within reach. After
 // the call, it checks each Go file whose checksum changed, by the rules of go tool style. So it checks an edit that
 // a shell command made too. It leaves out the problems that go tool style fixes, for the check at a stop. It leaves
-// out a generated file, as go tool style does.
+// out a generated file, as go tool style does. It also names each comment that smells in a file the call changed,
+// unless the last commit holds that comment. go tool prose's doc says what a smell is. A smell holds back no stop.
 //
 // A call reaches the checkout of the file it names and of its working directory. Its command also reaches each
 // directory it enters with cd or -C. A checkout counts when its go.mod names the module that agentcheck runs in. A
@@ -44,6 +45,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"log"
@@ -55,6 +58,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fwilkerson/practices/internal/smell"
 	"github.com/fwilkerson/practices/internal/style"
 )
 
@@ -221,6 +225,13 @@ func after(in input, project string, checks []string) (string, error) {
 			return "", err
 		}
 
+		smelt, err := smells(project, top, snap.Heads[top], touched)
+		if err != nil {
+			return "", err
+		}
+
+		report.WriteString(smelt)
+
 		if err := runChecks(&report, top, checks, touched); err != nil {
 			return "", err
 		}
@@ -286,6 +297,58 @@ func problems(report *strings.Builder, project string, files []string, all bool)
 
 	return nil
 }
+
+// smellMsg is the report of a comment that smells. Its verbs are the file, the line and the smells.
+const smellMsg = "%s:%d: this comment smells of %s. Read it once as a developer with the code open would, and " +
+	"reword each sentence that needs a second read.\n"
+
+// smells returns a line for each comment that smells in files, the Go files that the call changed in checkout top.
+// It skips a comment that the file held at commit head, a generated file, and a file that does not parse.
+func smells(project, top, head string, files []string) (string, error) {
+	var report strings.Builder
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			return "", err
+		}
+
+		rel, _ := filepath.Rel(top, f)
+		old := commentTexts(git(top, "show", head+":"+filepath.ToSlash(rel)))
+		fset := token.NewFileSet()
+		parsed, err := parser.ParseFile(fset, f, src, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil || style.Generated(src) {
+			continue // style.Check reports a file that does not parse.
+		}
+
+		for _, g := range parsed.Comments {
+			if found := smell.Of(g.Text()); len(found) > 0 && !old[words(g.Text())] {
+				line := fset.Position(g.Pos()).Line
+				fmt.Fprintf(&report, smellMsg, shown(project, f), line, strings.Join(found, ", "))
+			}
+		}
+	}
+
+	return report.String(), nil
+}
+
+// commentTexts returns the set of the comments of src, a Go file, each with every run of space made one space. The
+// set is empty when src does not parse, as when the file is new since head.
+func commentTexts(src string) map[string]bool {
+	texts := map[string]bool{}
+	f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return texts
+	}
+
+	for _, g := range f.Comments {
+		texts[words(g.Text())] = true
+	}
+
+	return texts
+}
+
+// words returns s with each run of space made one space.
+func words(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // runChecks runs each of checks in dir on paths, and writes to report what a failing check printed. Each path is
 // named relative to dir. It runs nothing when paths is empty.

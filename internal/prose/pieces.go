@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fwilkerson/practices/internal/smell"
 	"github.com/fwilkerson/practices/internal/style"
 )
 
@@ -41,7 +42,7 @@ func goPieces(path string, src []byte, tests map[Reader]string) ([]Piece, error)
 			continue
 		}
 
-		p := Piece{Reader: doc, Path: path, Line: fset.PositionFor(g.Pos(), false).Line}
+		p := Piece{Reader: doc, Path: path, Line: fset.PositionFor(g.Pos(), false).Line, Smells: smells(g.Text())}
 		p.Key = key(doc, tests, g.Text(), "")
 		if g != f.Doc {
 			p.Reader, p.Key = comment, key(comment, tests, g.Text(), codeOf(fset, f, src, about[g]))
@@ -94,8 +95,9 @@ func markdownPieces(path string, src []byte, tests map[Reader]string) ([]Piece, 
 	)
 	end := func() {
 		if len(text) > 0 {
-			pieces = append(pieces, Piece{Reader: doc, Path: path, Line: start, Key: key(doc, tests,
-				strings.Join(text, "\n"), "")})
+			joined := strings.Join(text, "\n")
+			pieces = append(pieces, Piece{Reader: doc, Path: path, Line: start, Key: key(doc, tests, joined, ""),
+				Smells: smells(joined)})
 		}
 
 		text = nil
@@ -173,8 +175,12 @@ func (m *markdown) kind(i int, line string) lineKind {
 func capturePieces(path string, src []byte, tests map[Reader]string) ([]Piece, error) {
 	var pieces []Piece
 	for _, l := range captureLines(string(src)) {
-		pieces = append(pieces, Piece{Reader: shown, Path: path, Line: l.line, Key: key(shown, tests, l.text, "")})
+		pieces = append(pieces, Piece{Reader: shown, Path: path, Line: l.line, Key: key(shown, tests, l.text, ""),
+			Smells: smells(l.text)})
 	}
 
 	return pieces, nil
 }
+
+// smells returns the smells of text, with commas between.
+func smells(text string) string { return strings.Join(smell.Of(text), ", ") }

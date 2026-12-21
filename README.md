@@ -223,9 +223,19 @@ $ go tool prose -record pieces.txt < reply.txt
 2 passed, and are recorded. 1 failed.
 ```
 
+A line of the list may end with its piece's smells, such as `smells: nested clauses`. `go doc ./cmd/prose` says what
+a smell is. After each tool call, `go tool agentcheck` names each comment that smells in a file the call changed,
+unless the last commit holds that comment. The agent that wrote it can then reword it before the `prose` agent judges
+it.
+
 The next run leaves a piece out until its text changes, or the code a comment is about, or the agent's tests for its
 reader. The record lives in your cache directory, so each worktree and session on the machine shares it, and no review
 or merge ever sees it. `go doc ./cmd/prose` says what each kind of piece is.
+
+[`labels.md`](labels.md) holds pieces that agents wrote, each with a person's verdict. `go tool prose -labels
+labels.md` prints its test items without verdicts, for the `prose` agent to judge. `go tool prose -score labels.md`
+compares the agent's replies with the verdicts. Keep a change to [`prose.md`](prose.md) when the agent then fails
+more of the person's fails. Drop it when the agent fails any more of the person's passes.
 
 A test shows the agent what the program shows its user, with package [`capture`](capture):
 

@@ -47,6 +47,28 @@
 // on the machine skips what another recorded, a review sees no record, and two branches never conflict over one.
 // Another machine has no record, so go tool prose lists each piece there again.
 //
+// # Smells
+//
+// A line may end with the smells of its piece, which package smell finds:
+//
+//	comment  order/order.go:10  1f3a9c0e5b7d2a64  smells: is what
+//
+// A smell is a pattern that often marks a sentence its reader must read twice, such as clauses nested in clauses.
+// The agent rules on each smell, and passes or fails the sentence it marks. A smell changes no key.
+//
+// # Labels
+//
+// A labels sheet holds pieces that agents wrote, each with a person's verdict. -labels prints the sheet's test items,
+// without their verdicts, for the prose agent to judge. Save each of its replies to a file. -score then compares the
+// replies with the verdicts:
+//
+//	$ go tool prose -labels labels.md > blind.md
+//	$ go tool prose -score labels.md reply1.txt reply2.txt
+//	run 1: failed 25 of the 28 pieces you failed, and passed 9 of the 9 you passed
+//	#45, which you failed: passed in 2 of 2 runs
+//
+// The labels sheet's own header says what each item's lines mean.
+//
 // # Messages that no capture holds
 //
 // With -unshown, it lists each message of the module's code that no capture holds, and exits 1 if it lists one:
@@ -96,6 +118,10 @@ func main() {
 	record := flag.String("record", "", "record each piece that the prose agent's reply passes: give the file "+
 		"that holds the list here, and the reply on standard input")
 	unshown := flag.Bool("unshown", false, "list each message of the module that no capture holds")
+	labels := flag.String("labels", "", "print the test items of the labels sheet named here, with no verdict, "+
+		"for the prose agent to judge")
+	score := flag.String("score", "", "score the prose agent's replies, the files named after the flags, against "+
+		"the labels sheet named here")
 	flag.Parse()
 
 	var err error
@@ -104,6 +130,10 @@ func main() {
 		err = listUnshown()
 	case *record != "":
 		err = recordReply(*record, os.Stdin)
+	case *labels != "":
+		err = blind(*labels)
+	case *score != "":
+		err = scoreReplies(*score, flag.Args())
 	default:
 		err = list(flag.Args(), *all)
 	}
@@ -182,6 +212,48 @@ func recordReply(listFile string, reply io.Reader) error {
 			"list. Run go tool prose to list them again, and give that list to the prose agent.\n", left)
 	}
 
+	return nil
+}
+
+// readLabels returns the items of the labels sheet at path.
+func readLabels(path string) ([]prose.Label, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	return prose.ParseLabels(string(src))
+}
+
+// blind prints the sheet of the test items of the labels sheet at path, with no verdict.
+func blind(path string) error {
+	labels, err := readLabels(path)
+	if err == nil {
+		sheet, _, _ := prose.Blind(labels)
+		fmt.Print(sheet)
+	}
+
+	return err
+}
+
+// scoreReplies prints how far the agent's replies, in the files at replies, agree with the labels sheet at path.
+func scoreReplies(path string, replies []string) error {
+	labels, err := readLabels(path)
+	if err != nil {
+		return err
+	}
+
+	var texts []string
+	for _, r := range replies {
+		text, err := os.ReadFile(r)
+		if err != nil {
+			return err
+		}
+
+		texts = append(texts, string(text))
+	}
+
+	fmt.Print(prose.Score(labels, texts))
 	return nil
 }
 
