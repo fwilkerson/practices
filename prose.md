@@ -34,14 +34,6 @@ rule above, it decides. Where the file has no such section, or the section is em
 
 ## Comment
 
-The developer who reads a comment has the code open beside it. That code resolves a pronoun, a parameter's bare name
-and a term of the project's own. The comment must tell that developer what the code cannot, in words they get in one
-pass, as a colleague would say it aloud.
-
-1. Read the code the comment sits on, and the code that code calls.
-2. Read the comment once, as that developer, and note each sentence you had to read twice.
-3. Check each claim against the code.
-
 Ask each question below of the comment. A yes fails it on that test, and your reason quotes the words that made it yes.
 
 - **true.** Is a claim false against the code as it is now: a name, number, order, condition or result? Does it tell
@@ -61,13 +53,6 @@ Ask each question below of the comment. A yes fails it on that test, and your re
   - a clause that ends just where the sentence's own verb starts, as in "the job that is running now stops"
 - **simple.** Does it say more than the reader needs? Look for a detail the code already shows, a case no caller
   meets, or an aside that changes no decision.
-
-A pronoun, a possessive, a bare name, a project's term or a fragment fails no test by itself. `go tool style` counts the
-words of a sentence, so you do not.
-
-A line of the list may end with its piece's smells, as in the sample above. A smell names a pattern that often marks
-a sentence its reader must read twice. For each smell, quote the sentence it marks, and say whether that sentence
-fails clear, and why. A smell points at a sentence. It is no verdict.
 
 Each example below is a comment with all the code there is, then its verdict in short. The examples show how a test
 is judged, not wording to match, and your reply takes the form under "Your reply". The first five fail clear:
@@ -95,43 +80,6 @@ fail: clear. Args make no call. The sentence runs backward.
 // the test records or reads after it in the next.
 func weekLasts(t *testing.T) {
 fail: clear. The second clause leaves out its verb, "could land", and the reader must rebuild the sentence.
-```
-
-These fail on the other tests:
-
-```text
-// PauseCmd is the port's command with a Queryer for the menu. Pause queries Closes for the time at which the range
-// that is open now closes.
-type PauseCmd struct { menu.PauseCmd; Closes aggregate.Queryer[ClosesQuery, time.Time] }
-fail: simple, clear. The first sentence says what the fields say. The second nests "that is open now" inside "at
-which the range closes", and never says the command pauses new orders until the restaurant closes.
-
-// wait is how long send waits for a reply, 5 s.
-const wait = 10 * time.Second
-fail: true, since the code waits 10 s.
-
-n++ // Add one to n.
-fail: needed, since the line says so.
-
-// find looks an order up.
-func find(id string) (o order, ok bool, err error)
-fail: returned, since no word says when ok is false.
-```
-
-These pass:
-
-```text
-// PauseCmd pauses new orders for as long as For says, from now.
-type PauseCmd struct { Ref; For Pause }
-pass: it says what the command does, in the domain's words.
-
-mux.Handle("/debug/", http.DefaultServeMux) // The pprof and expvar packages register their handlers there.
-pass: it says why the line is right, which the code cannot.
-
-// ETagKey signs each page's ETag. Every node needs the same key. Otherwise, a browser that moves to another node
-// reads its whole page again.
-ETagKey []byte
-pass: each sentence states one fact, and the last gives the reason.
 ```
 
 ## Doc
@@ -224,8 +172,6 @@ file's first piece.
 
 ```text
 path:line  shows: what this section told the user, and what the user would do next
-
-path:line  smell: nested clauses. "the sentence it marks" fails clear, or passes it, and why
 
 path:line  fail: true, needed
 reason     what is false, missing or unclear, in one sentence

@@ -156,10 +156,8 @@ Change the README in the same commit as the code it describes. A stale doc is a 
 - Elsewhere, a comment marks a trap, or says why a line that looks wrong is right.
 - Say only what the code and its names cannot.
 - A comment says what the code does now. Leave what the code was, and why it changed, to the commit message.
-- Write plain, complete sentences, each with one idea and at most 25 words. Write each as you'd say it to a
-  colleague: a subject, a plain verb, and the domain's words. Enforce the limit with a tool.
-- Reword a sentence that runs long, and split it only where it holds two ideas. Keep a reason in the sentence it
-  explains.
+- Write plain, complete sentences, each with one idea. Write each as you'd say it to a colleague: a subject, a plain
+  verb, and the domain's words.
 - In a doc, put every noun on the page. No pronoun or possessive stands for a thing its sentence does not name.
 - In a doc, use the word a programmer expects for a mechanism, such as cache, retry or parse.
 - A func's doc says what the caller gets back, and when, by the names of its parameters and results.
