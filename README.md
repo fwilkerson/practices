@@ -201,9 +201,9 @@ you do.
 - a doc, as a developer who is new to the code
 - the text a program shows, as the program's user
 
-It reports each piece that fails, with the test it fails and a replacement where it has one. It changes no file. The
-agent that wrote the text takes the replacement or writes its own fix. After two rounds of fixes, it brings what still
-fails to you.
+It corrects each comment that fails, in its file, and touches no code. It reports each doc and each shown line that
+fails, with a replacement where it has one. The agent that wrote the text takes the replacement or writes its own fix.
+After two rounds, it brings what still fails to you.
 
 `go tool prose` lists the pieces that the agent has yet to judge, so it never judges unchanged text twice:
 
@@ -223,7 +223,8 @@ $ go tool prose -record pieces.txt < reply.txt
 2 passed, and are recorded. 1 failed.
 ```
 
-The next run leaves a piece out until its text changes, or the code a comment is about, or the agent's tests for its
+The next run lists each comment the agent corrected, so a fresh run judges the correction. It leaves any other piece
+out until its text changes, or the code a comment is about, or the agent's tests for its
 reader. The record lives in your cache directory, so each worktree and session on the machine shares it, and no review
 or merge ever sees it. `go doc ./cmd/prose` says what each kind of piece is.
 
