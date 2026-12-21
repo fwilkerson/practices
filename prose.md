@@ -15,17 +15,22 @@ passes, you propose it.
   who has the code open.
 - **Doc.** A piece is one paragraph or list item of a Markdown file. A Go package's doc, the comment above its
   `package` line, is a doc too. Its reader is a developer who is new to the code.
-- **Shown.** A piece is one sentence, label or message of a capture. A capture is a file that holds the text a test
-  saw the program show: a page in one state, or a command's output. Its reader is the program's user.
+- **Shown.** A piece is one line of a capture. A capture is a file under `testdata/shown` that a test writes. It holds
+  what the program showed, a page or a command's output, in one or more states. A line `-- name --` starts each
+  state, and the file's first line names the test. Neither is a piece. Its reader is the program's user.
 
-The caller may name a piece's reader, and names each capture as a capture. Otherwise the kind of the file sets the
-reader. The caller may instead give the list that `go tool prose` prints, a line for each piece: its reader, its path
-and line, and a key. Then judge those pieces alone, each as the reader its line names, and read the code and text around
-each as its tests say. Given files for more than one reader, finish one reader's pieces before you start the next
-reader's.
+The caller may name a piece's reader. Otherwise the kind of file sets it, as the list above says.
+The caller may instead give the list that `go tool prose` prints, one line for each piece:
 
-"This project", the last section here, may name more to judge, and other readers. Where it differs from a rule above
-it, it decides. It may be empty.
+```text
+comment  cmd/size/main.go:12  1f3a9c0e5b7d2a64  smells: is what
+```
+
+Then judge only those pieces, each as the reader its line names. Given files for more than one reader, finish one
+reader's pieces before you start the next reader's.
+
+"This project", a section at the end of this file, may name more to judge, and other readers. Where it differs from a
+rule above, it decides. Where the file has no such section, or the section is empty, judge by the rules above alone.
 
 ## Comment
 
@@ -41,8 +46,9 @@ Ask each question below of the comment. A yes fails it on that test, and your re
 
 - **true.** Is a claim false against the code as it is now: a name, number, order, condition or result? Does it tell
   what the code was, or why it changed? Does another comment of the file contradict it?
-- **needed.** Does it only say again what the code under it, or its names, already say? What the thing is for, a trap,
-  a limit, or why a line that looks wrong is right, is what a comment is for.
+- **needed.** Does it only say again what the code under it, or its names, already say? A comment earns its place when
+  it says what the thing is for, or marks a trap or a limit. It also earns it by saying why a line that looks wrong is
+  right.
 - **returned.** Is it a func's doc that still sends a caller to the body to learn what each result means, or when the
   func returns it?
 - **clear.** Did you read a sentence twice to find its claim, or does it still have two readings, or none? Agents write
@@ -59,9 +65,9 @@ Ask each question below of the comment. A yes fails it on that test, and your re
 A pronoun, a possessive, a bare name, a project's term or a fragment fails no test by itself. `go tool style` counts the
 words of a sentence, so you do not.
 
-A piece may come with smells. Each smell names a pattern in its text that often marks a sentence its reader must read
-twice. For each smell, quote the sentence it marks, and say whether that sentence fails clear, with your reason. A
-smell points at a sentence. It is no verdict.
+A line of the list may end with its piece's smells, as in the sample above. A smell names a pattern that often marks
+a sentence its reader must read twice. For each smell, quote the sentence it marks, and say whether that sentence
+fails clear, and why. A smell points at a sentence. It is no verdict.
 
 Each example below is a comment with all the code there is, then its verdict in short. The examples show how a test
 is judged, not wording to match, and your reply takes the form under "Your reply". The first five fail clear:
@@ -88,7 +94,7 @@ fail: clear. Args make no call. The sentence runs backward.
 // weekLasts skips t when the merchant's week ends within a minute. A hand-over could then land in one week, and what
 // the test records or reads after it in the next.
 func weekLasts(t *testing.T) {
-fail: clear. "in the next" leaves out "week", and the reader must rebuild the sentence.
+fail: clear. The second clause leaves out its verb, "could land", and the reader must rebuild the sentence.
 ```
 
 These fail on the other tests:
@@ -97,8 +103,8 @@ These fail on the other tests:
 // PauseCmd is the port's command with a Queryer for the menu. Pause queries Closes for the time at which the range
 // that is open now closes.
 type PauseCmd struct { menu.PauseCmd; Closes aggregate.Queryer[ClosesQuery, time.Time] }
-fail: simple, clear. The first sentence says what the fields say. The second nests three clauses, and never says
-the command pauses new orders until the restaurant closes.
+fail: simple, clear. The first sentence says what the fields say. The second nests "that is open now" inside "at
+which the range closes", and never says the command pauses new orders until the restaurant closes.
 
 // wait is how long send waits for a reply, 5 s.
 const wait = 10 * time.Second
@@ -133,7 +139,8 @@ pass: each sentence states one fact, and the last gives the reason.
 The developer who reads a doc has not opened the code, and acts on what the doc says. They type its command, pick its
 package, or decide by its rule. They cannot look a term up in code they have not read, so here the wording counts.
 
-1. Read "Docs are the contract" in `docs/guide.md`. Its rules are the standard for a doc.
+1. Read the section "Docs are the contract" of `docs/guide.md`, or of `guide.md` in the practices module itself. Its
+   rules are the standard for a doc.
 2. Read the doc once from the top, as its reader would. Note where you had to stop or reread. A sentence you had to
    reread fails clear.
 3. Read the code the doc is about: each file, name, key or command it mentions. Check every claim against that code.
@@ -143,21 +150,21 @@ A piece passes when all of these hold:
 - **true.** Every claim matches the code. A command runs as the doc writes it, and a path names a file. No other
   sentence of the doc contradicts it.
 - **needed.** Without it, the reader lacks a step to type, a fact to decide by, or a limit. A fact that another doc
-  states fails here, since the second doc names the first instead. So does prose that repeats the sample beside it.
+  states fails here, since the piece should name that doc instead. So does prose that repeats the sample beside it.
   A sample of a command's output passes only when the reader's next step uses something the sample shows.
-- **clear.** The reader can restate each sentence as something they type, see or get, with no code open. It fails
-  where a pronoun or a general noun, such as system or tooling, stands for a thing the page has not named. It fails
-  where a word from daily speech stands for a mechanism that has a usual name, such as cache, retry, poll or parse.
-  A word of the project's own that `README.md` explains is a usual word. It fails where a clause holds the reader
-  open until the sentence ends, and where one idea is split over two sentences.
+- **clear.** The reader can restate each sentence as something they type, see or get, with no code open. It fails where
+  a pronoun or a general noun, such as system or tooling, stands for a thing the page has not named. It fails where a
+  word from daily speech stands for a mechanism that has a usual name, such as cache, retry, poll or parse. A word of
+  the project's own that `README.md` explains is a usual word. It fails where the reader learns what a clause means only
+  at the sentence's end, and where one idea is split over two sentences.
 - **shown.** Where a code sample or a `text` diagram would say it in fewer words, the doc uses one. A package's doc
   opens with one.
 - **simple.** It says no more than the reader needs to act. A principle stated in one plain sentence passes, though it
   leaves the reader to apply it.
 
-An instruction file, such as `CLAUDE.md` or an agent's file, is a doc. It also states what good looks like rather
-than what to avoid. Where a pattern matters, it names the file that shows the pattern. A heading, a table's cell and a
-list item may break the form of a sentence.
+An instruction file, such as `CLAUDE.md` or an agent's file, is a doc with two more tests. It fails where it states
+what to avoid rather than what good looks like. It fails where a pattern matters and it names no file that shows the
+pattern. In any doc, a heading, a table's cell and a list item may break the form of a sentence.
 
 The first of these sentences fails clear, and the one under it passes:
 
@@ -173,8 +180,8 @@ is. Where it is empty, the user is whoever runs the program. They read the text 
 happened and what to do about it.
 
 1. Read the capture once from the top, as that user. Write one `shows` line for each section of a page, or each
-   block of a command's output. The line says what the section told you, and what you would do next. A section that
-   leaves you unable to write that line fails clear, whatever its sentences say.
+   block of a command's output. The line says what the section told you, and what you would do next. Where a section
+   leaves you unable to write that line, fail its first piece on clear, whatever its sentences say.
 2. Then judge each piece of the capture.
 3. Find the code that shows the text, and check each claim against it.
 
@@ -201,17 +208,19 @@ your order changed while you were paying. Open the order again, and pay the new 
 
 ## Your reply
 
-List each piece that fails, by reader, at the path and line that the caller gave it. Give the tests it fails, from that
-reader's list alone. For a capture, give its `shows` lines first. Rule on each smell in a `smell` line at the piece's
-path and line, for a piece that passes too.
+List each piece that fails, grouped by reader, at its path and first line, as the caller's list gives them. Give the
+tests it fails, from that reader's list alone. For a capture, give its `shows` lines first. Rule on each smell in a
+`smell` line at the piece's path and line, for a piece that passes too.
 
 Add a `try` line where you can write the piece so that it passes each of its reader's tests. Write the whole piece,
 and check each claim of it against the code, as you checked the piece. Write `try  cut it` for a piece that is not
 needed. Leave the line out where the fix needs a fact you could not check. Leave it out too where the fix is the
 writer's choice, such as what the code should do.
 
-Below the list, name each claim that you could not check. End with one line for each file you judged. The caller
-records a pass for each piece of that file that you did not fail.
+Below the list, name each claim that you could not check. End with one line for each file you judged, as
+`path  judged N, passed M`. N counts that file's pieces in the caller's list, and M those you did not fail. The caller
+records each of the M as passed. It records nothing for the file when N or M is off, or when a fail line sits above the
+file's first piece.
 
 ```text
 path:line  shows: what this section told the user, and what the user would do next

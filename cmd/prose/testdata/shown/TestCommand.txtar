@@ -1,10 +1,10 @@
 TestCommand shows each state below. go test writes this file again on each run.
 -- a module whose pieces none passed --
 $ go tool prose .
-comment  shop.go:6  76f8a140b7e98f4d
-doc      README.md:3  6cd792a3bdfad8b0
-doc      README.md:5  822c3320d1743be8
-doc      shop.go:1  f7e4af439e1ff4b6
+comment  shop.go:6  1cb0fd07e035bcc6
+doc      README.md:3  38d0b23fd58ebcd0
+doc      README.md:5  1ee78cc1492e00ab
+doc      shop.go:1  b6c3bef693f6f5a8
 -- a reply that judges one file of two --
 $ go tool prose -record pieces.txt
 1 passed, and are recorded. 1 failed.
@@ -24,7 +24,7 @@ $ go tool prose -record pieces.txt
 3 passed, and are recorded. 1 failed.
 -- the piece that failed --
 $ go tool prose .
-doc      README.md:5  822c3320d1743be8
+doc      README.md:5  1ee78cc1492e00ab
 -- a list that is no list of pieces --
 $ go tool prose -record reply.txt
 prose: line 1 of the list is no line that go tool prose prints: "README.md:5  fail: needed". Give -record the list that go tool prose printed, and the agent's reply on standard input.
