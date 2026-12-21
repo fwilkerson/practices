@@ -1,0 +1,101 @@
+# Brief: comments and docs worth reading
+
+Start here in a fresh session. The aim is comments and docs that Frank can read in one pass, in practices first, then in
+odh and kiln. An earlier session spent a day tuning an agent to repair sentences. That was the wrong goal, so treat its
+work as evidence and not as a design to finish.
+
+## What Frank wants
+
+Plain English that gets to the point, with no riddles and no filler. He can read the code. A comment tells him what the
+code cannot.
+
+| Text                         | When to write it                                  | What it says                               |
+|------------------------------|---------------------------------------------------|--------------------------------------------|
+| Public func or type          | Always                                            | Briefly, what it does for the caller       |
+| Private func or type         | Only when the code leaves something non-obvious   | That one thing                             |
+| Inside a func or a struct    | Only when the code would make a reader ask "why?" | The answer                                 |
+| Package doc                  | Always                                            | An overview of the package, with a picture |
+
+- **Errors and empty results:** say when a func fails or returns nothing only when that would surprise the caller. Go's
+  library often names an error, as `os.Open` names `*PathError`. Frank sees value in that, and calls it a slippery
+  slope.
+- **Pictures:** a diagram or a code sample is there because readers switch off at an essay. Frank likes the diagrams in
+  our package docs. He has not said that the words around them are good, and finds some too long. odh's
+  sandboxes, in `tools/sandbox`, are interactive pictures of the same kind.
+- **Intent:** a comment should also tell a later agent what the code was meant to do when it was last changed.
+
+This comment is the kind to get rid of:
+
+```go
+// sideOf is what the session at the seat s of f may write.
+func (f *fixing) sideOf(s seatName) side {
+```
+
+It is built from the code's own names, so only a reader who already knows the code can follow it. The func is private
+and short, so it may need no comment at all.
+
+## What you may change
+
+Anything. Frank owns practices, odh and kiln, and uses them to learn how to get the most from agents. He is fine with
+deleting every comment and building up again, or throwing out large parts of the docs. Use practices as the testing
+ground. Commit locally, and ask before you push or tag.
+
+## Where things stand
+
+Counts from 2026-12-21, without generated code:
+
+|                                          | practices | odh     | kiln    |
+|------------------------------------------|-----------|---------|---------|
+| Lines of Go                              | 8,610     | 81,458  | 49,998  |
+| Words of comments and package docs       | 15,237    | 172,069 | 101,420 |
+| Private funcs that have a comment        | 92%       | 80%     | 85%     |
+| Public funcs that have none              | 0         | 226     | 30      |
+| Longest package doc, in words            | 956       | 3,026   | 11,995  |
+
+For scale, the package doc of `os` is about 250 words, and that of `context` about 380.
+
+Our own rules cause some of this. In [`guide.md`](guide.md), "Docs are the contract" asks for each limit, timeout and
+interval in the package doc. No rule says that a private func needs no comment.
+
+These local commits are not pushed, so keep or drop them:
+
+- [`prose.md`](prose.md) is an agent that judges text, and corrects the comments it fails. It asks how to fix a comment
+  before it asks whether the comment should exist.
+- `guide.md` has three short rules for comments in place of ten.
+- `go tool prose` has `-labels` and `-score`, which compare the agent's verdicts with Frank's.
+- [`naming.md`](naming.md) lists names that mislead, for later work on naming.
+
+## What the earlier session learned
+
+- **Asking for less gives less.** With ten rules, Sonnet 5.6 wrote 55 words a comment. With "say what the thing is for,
+  in one or two short, plain sentences, as you would tell a colleague who has the code open", it wrote about 30.
+- **Shorter comments leave facts out.** A checking agent said so, but it counted every missing fact, not only the
+  surprising ones.
+- **An agent that has read the code forgives a riddle.** On the same 24 comments, the agent failed 7 and 8 with the
+  whole repository open. It failed 12 and 16 when it saw only the comment and the code it sits on.
+- **Agents fall back on the code's names.** Rules that reward precision make this worse. One "corrected" comment read
+  "It is the zero side for a spec's one build session."
+- **A bad name causes a bad comment.** The comment tries to explain the name. Renaming may beat rewording.
+- **Regular expressions that look for riddles did not help.** They marked 7 of 34 bad comments.
+- **Sonnet 5.6 and Opus 5.6 judged about equally well,** and Sonnet cost less. Which one writes better is open.
+
+## Traps
+
+- [`labels.md`](labels.md) and [`holdout.md`](holdout.md) judge sentences. They do not say whether a comment should
+  exist. Many of the labels are Claude's, marked "Label (Claude)", and only three items of `holdout.md` have a note
+  from Frank. A high score on them is not the goal.
+- Run-to-run noise is about 2 items of 37. Small gains there mean nothing.
+- A Claude that checks another Claude's comments rewards detail. Frank's own reading is the test.
+- Some comments are code: `//go:` directives, `//prose:internal`, and the Output of an Example. `repotest.Facts` ties
+  sentences of a package doc to tests, so a deleted sentence can fail one.
+- Frank tires of labeling. Show him a few real files, before and after, and let him react.
+
+## A way to start
+
+This is a suggestion. Look for something simpler first.
+
+1. Pick one small package of practices, and delete its comments.
+2. Add back only what the table above calls for. Rename a thing where a better name removes the need for a comment.
+3. Show Frank the package before and after, and take his reaction as the result.
+4. When he likes it, write down the shortest rule that gets a fresh agent to the same place. Try it on a second package.
+5. Only then decide whether an agent needs to judge comments at all, or whether the rule is enough.
