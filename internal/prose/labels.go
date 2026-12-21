@@ -172,9 +172,6 @@ func Blind(labels []Label) (sheet string, items []Label, at [][2]int) {
 
 		piece := strings.Count(b.String(), "\n") + 3 + lineOf(l.View, l.Piece)
 		fmt.Fprintf(&b, "The piece is at %s:%d.", BlindName, piece)
-		if s := smells(l.Text); s != "" {
-			fmt.Fprintf(&b, " Its smells: %s. Rule on each, by quoting its sentence.", s)
-		}
 
 		b.WriteString("\n\n" + l.View + "\n")
 		items, at = append(items, l), append(at, [2]int{start, strings.Count(b.String(), "\n") + 1})
@@ -199,11 +196,10 @@ const (
 	scoreRun    = "run %d: failed %d of the %d pieces you failed, and passed %d of the %d you passed\n"
 	scoreMissed = "#%d, which you failed: passed in %d of %d runs\n"
 	scoreWrong  = "#%d, which you passed: failed in %d of %d runs\n"
-	scoreSmells = "smells mark %d of the %d pieces you failed, and %d of the %d you passed\n"
 )
 
 // Score returns how far the agent's replies to the sheet that Blind wrote agree with labels. It gives each run's
-// counts, then each test item that a run judged unlike its label, then how many of all labeled items smell.
+// counts, then each test item that a run judged unlike its label.
 func Score(labels []Label, replies []string) string {
 	_, items, at := Blind(labels)
 	failedIn := make([]int, len(items))
@@ -238,7 +234,7 @@ func Score(labels []Label, replies []string) string {
 		}
 	}
 
-	return b.String() + smellCounts(labels)
+	return b.String()
 }
 
 // blindFails reports, for each span of lines in at, whether reply fails a line in that span.
@@ -252,19 +248,6 @@ func blindFails(reply string, at [][2]int) []bool {
 	}
 
 	return failed
-}
-
-// smellCounts returns the line that says how many of the labeled items smell, among those failed and those passed.
-func smellCounts(labels []Label) string {
-	count := map[string][2]int{}
-	for _, l := range labels {
-		c := count[l.Verdict]
-		c[0]++
-		c[1] += btoi(smells(l.Text) != "")
-		count[l.Verdict] = c
-	}
-
-	return fmt.Sprintf(scoreSmells, count["fail"][1], count["fail"][0], count["pass"][1], count["pass"][0])
 }
 
 func btoi(b bool) int {

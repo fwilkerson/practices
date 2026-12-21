@@ -23,7 +23,7 @@ The caller may name a piece's reader. Otherwise the kind of file sets it, as the
 The caller may instead give the list that `go tool prose` prints, one line for each piece:
 
 ```text
-comment  cmd/size/main.go:12  1f3a9c0e5b7d2a64  smells: is what
+comment  cmd/size/main.go:12  1f3a9c0e5b7d2a64
 ```
 
 Then judge only those pieces, each as the reader its line names. Given files for more than one reader, finish one
@@ -157,8 +157,7 @@ your order changed while you were paying. Open the order again, and pay the new 
 ## Your reply
 
 List each piece that fails, grouped by reader, at its path and first line, as the caller's list gives them. Give the
-tests it fails, from that reader's list alone. For a capture, give its `shows` lines first. Rule on each smell in a
-`smell` line at the piece's path and line, for a piece that passes too.
+tests it fails, from that reader's list alone. For a capture, give its `shows` lines first.
 
 Add a `try` line where you can write the piece so that it passes each of its reader's tests. Write the whole piece,
 and check each claim of it against the code, as you checked the piece. Write `try  cut it` for a piece that is not

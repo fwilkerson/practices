@@ -33,24 +33,17 @@ const (
 	shown   Reader = "shown"
 )
 
-// Piece is one piece of text that the prose agent judges, at Line of the file at Path. Smells lists, with commas
-// between, each pattern in its text that often marks a sentence its reader must read twice. The agent rules on each.
+// Piece is one piece of text that the prose agent judges, at Line of the file at Path.
 type Piece struct {
 	Reader Reader
 	Path   string
 	Line   int
 	Key    string
-	Smells string
 }
 
 // String is the piece as command prose lists it, and as ParseListing reads it back.
 func (p Piece) String() string {
-	s := fmt.Sprintf("%-7s  %s:%d  %s", p.Reader, p.Path, p.Line, p.Key)
-	if p.Smells != "" {
-		s += "  smells: " + p.Smells
-	}
-
-	return s
+	return fmt.Sprintf("%-7s  %s:%d  %s", p.Reader, p.Path, p.Line, p.Key)
 }
 
 // List returns each piece in paths, sorted by reader, then path and line. Each of paths is a file or a directory.

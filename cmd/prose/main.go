@@ -47,15 +47,6 @@
 // on the machine skips what another recorded, a review sees no record, and two branches never conflict over one.
 // Another machine has no record, so go tool prose lists each piece there again.
 //
-// # Smells
-//
-// A line may end with the smells of its piece, which package smell finds:
-//
-//	comment  order/order.go:10  1f3a9c0e5b7d2a64  smells: is what
-//
-// A smell is a pattern that often marks a sentence its reader must read twice, such as clauses nested in clauses.
-// The agent rules on each smell, and passes or fails the sentence it marks. A smell changes no key.
-//
 // # Labels
 //
 // A labels sheet holds pieces that agents wrote, each with a person's verdict. -labels prints the sheet's test items,

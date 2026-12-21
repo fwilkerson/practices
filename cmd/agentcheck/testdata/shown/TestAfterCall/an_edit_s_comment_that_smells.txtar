@@ -1,3 +1,0 @@
-TestAfterCall/an_edit's_comment_that_smells shows each state below. go test writes this file again on each run.
--- the report --
-order.go:3: this comment smells of is what. Read it once as a developer with the code open would, and reword each sentence that needs a second read.

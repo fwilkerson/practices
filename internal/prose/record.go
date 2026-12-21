@@ -37,8 +37,8 @@ func (r Record) Pass(key string) error {
 // path is the file that records key.
 func (r Record) path(key string) string { return filepath.Join(r.dir, key[:2], key) }
 
-// listed matches a line that command prose lists: the reader, the path and line, the key, then any smells.
-var listed = regexp.MustCompile(`^(comment|doc|shown)\s+(\S+):(\d+)\s+([0-9a-f]{16})(?:\s+smells: (.+))?$`)
+// listed matches a line that command prose lists: the reader, the path and line, then the key.
+var listed = regexp.MustCompile(`^(comment|doc|shown)\s+(\S+):(\d+)\s+([0-9a-f]{16})$`)
 
 // noList is the error for a line of a list that command prose did not print. Its verbs are the line's number and text.
 const noList = "line %d of the list is no line that go tool prose prints: %q. Give -record the list that go tool " +
@@ -54,7 +54,7 @@ func ParseListing(listing string) ([]Piece, error) {
 		}
 
 		n, _ := strconv.Atoi(m[3])
-		pieces = append(pieces, Piece{Reader: Reader(m[1]), Path: m[2], Line: n, Key: m[4], Smells: m[5]})
+		pieces = append(pieces, Piece{Reader: Reader(m[1]), Path: m[2], Line: n, Key: m[4]})
 	}
 
 	return pieces, nil
