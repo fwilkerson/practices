@@ -32,15 +32,14 @@ func TestVisible(t *testing.T) {
 	}
 }
 
-// TestTextEachRun holds that a capture holds the states of the test's last run, in order, and of no earlier run.
-func TestTextEachRun(t *testing.T) {
+func TestTextDropsEarlierRuns(t *testing.T) {
 	was := dir
 	dir = t.TempDir()
 	t.Cleanup(func() { dir = was })
-	earlier := &named{TB: t, name: "TestShop"}
+	earlier := &fakeT{TB: t, name: "TestShop"}
 	Text(earlier, "a state of an earlier run", "Hi")
 	earlier.end()
-	run := &named{TB: t, name: "TestShop"}
+	run := &fakeT{TB: t, name: "TestShop"}
 	Text(run, "an empty cart", "Your cart is empty.")
 	Text(run, "a full cart", "1 item\n")
 	run.end()
@@ -54,15 +53,12 @@ func TestTextEachRun(t *testing.T) {
 	}
 }
 
-// TestTextKeepsAnUnchangedCapture holds that a run which shows what the capture holds leaves the file and its
-// directory untouched. go test keeps a package's result by the times of the files its tests read. A capture written
-// again on each run would lose that result.
 func TestTextKeepsAnUnchangedCapture(t *testing.T) {
 	was := dir
 	dir = t.TempDir()
 	t.Cleanup(func() { dir = was })
 	show := func() (file, shown os.FileInfo) {
-		run := &named{TB: t, name: "TestShop"}
+		run := &fakeT{TB: t, name: "TestShop"}
 		Text(run, "an empty cart", "Your cart is empty.")
 		run.end()
 		file, err := os.Stat(filepath.Join(dir, "testdata", "shown", "TestShop.txtar"))
@@ -83,19 +79,17 @@ func TestTextKeepsAnUnchangedCapture(t *testing.T) {
 	}
 }
 
-// named is a test of the name it holds, such as a run of an earlier go test. It runs its cleanups when it ends.
-type named struct {
+type fakeT struct {
 	testing.TB
 	name     string
 	cleanups []func()
 }
 
-func (n *named) Name() string     { return n.name }
-func (n *named) Cleanup(f func()) { n.cleanups = append(n.cleanups, f) }
+func (f *fakeT) Name() string         { return f.name }
+func (f *fakeT) Cleanup(clean func()) { f.cleanups = append(f.cleanups, clean) }
 
-// end runs n's cleanups, as go test does when a test ends.
-func (n *named) end() {
-	for _, f := range n.cleanups {
-		f()
+func (f *fakeT) end() {
+	for _, clean := range f.cleanups {
+		clean()
 	}
 }

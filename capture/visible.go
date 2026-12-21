@@ -8,51 +8,46 @@ import (
 	"unicode"
 )
 
-// The elements that visible treats apart. A block starts and ends a line. A raw element holds text up to its end
-// tag, which visible reads as no markup.
 var (
 	blocks = strings.Fields(`address article aside blockquote body br caption dd details dialog div dl dt fieldset
 		figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html legend li main nav ol option p pre section
 		summary table tbody td tfoot th thead title tr ul`)
 	unseen = []string{"script", "style", "template"}
-	raw    = []string{"script", "style", "textarea", "title"}
-	void   = strings.Fields("area base br col embed hr img input link meta source track wbr")
+	// raw elements hold text, so a < inside one starts no tag.
+	raw  = []string{"script", "style", "textarea", "title"}
+	void = strings.Fields("area base br col embed hr img input link meta source track wbr")
 )
 
-// attribute matches one attribute of a start tag: its name, then its value, quoted or not, if it has one.
+// attribute matches a name alone, or with a value in one of groups 2 to 4: double-quoted, single-quoted or bare.
 var attribute = regexp.MustCompile(`([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?`)
 
-// visible returns the text a user sees on page, as the package doc says.
 func visible(page string) string {
 	var v viewer
 	for page != "" {
 		i := strings.IndexByte(page, '<')
 		if i < 0 {
-			v.text(page)
+			v.addText(page)
 			break
 		}
 
-		v.text(page[:i])
-		page = v.tag(page[i:])
+		v.addText(page[:i])
+		page = v.readTag(page[i:])
 	}
 
 	v.endLine()
 	return strings.Join(v.lines, "\n") + "\n"
 }
 
-// viewer reads a page as a user sees it. lines holds each line ended, and line the text of the line not yet ended.
-// While hidden is above 0, viewer is inside a hidden element named hiddenName, at that depth of such elements.
 type viewer struct {
-	lines      []string
-	line       strings.Builder
-	hidden     int
-	hiddenName string
-	pre        int
+	lines []string
+	line  strings.Builder
+	// hiddenDepth counts the open elements named hiddenName, so an inner </div> does not end a hidden div.
+	hiddenDepth int
+	hiddenName  string
+	preDepth    int
 }
 
-// tag reads what starts page: a tag, a comment, a declaration, or a "<" that starts none, which it adds as text. It
-// returns the rest of page, or "" where the markup has no end.
-func (v *viewer) tag(page string) string {
+func (v *viewer) readTag(page string) string {
 	switch {
 	case strings.HasPrefix(page, "<!--"):
 		return after(page, "-->")
@@ -67,7 +62,8 @@ func (v *viewer) tag(page string) string {
 		v.close(strings.ToLower(strings.TrimSpace(page[2:end])))
 		return page[end+1:]
 	case len(page) < 2 || !isLetter(page[1]):
-		v.text("<")
+		// This < starts no tag, as in "1 < 2".
+		v.addText("<")
 		return page[1:]
 	}
 
@@ -91,7 +87,7 @@ func (v *viewer) tag(page string) string {
 
 		v.open(name, attrs)
 		if !slices.Contains(unseen, name) {
-			v.text(rest[:closing])
+			v.addText(rest[:closing])
 		}
 
 		v.close(name)
@@ -106,7 +102,6 @@ func (v *viewer) tag(page string) string {
 	return rest
 }
 
-// open reads the start tag of an element named name, whose attributes are attrs.
 func (v *viewer) open(name, attrs string) {
 	values := map[string]string{}
 	for _, m := range attribute.FindAllStringSubmatch(attrs, -1) {
@@ -115,21 +110,21 @@ func (v *viewer) open(name, attrs string) {
 
 	_, hidden := values["hidden"]
 	switch {
-	case v.hidden > 0:
+	case v.hiddenDepth > 0:
 		if name == v.hiddenName {
-			v.hidden++
+			v.hiddenDepth++
 		}
 
 		return
 	case hidden, slices.Contains(unseen, name), name == "input" && values["type"] == "hidden":
-		v.hidden, v.hiddenName = 1, name
+		v.hiddenDepth, v.hiddenName = 1, name
 		return
 	case slices.Contains(blocks, name):
 		v.endLine()
 	}
 
 	if name == "pre" {
-		v.pre++
+		v.preDepth++
 	}
 
 	shown := values["placeholder"]
@@ -138,46 +133,41 @@ func (v *viewer) open(name, attrs string) {
 	}
 
 	if shown != "" {
-		v.text(" " + shown + " ")
+		v.addText(" " + shown + " ")
 	}
 }
 
-// close reads the end tag of an element named name, or the end of a void element.
 func (v *viewer) close(name string) {
 	switch {
-	case v.hidden > 0:
+	case v.hiddenDepth > 0:
 		if name == v.hiddenName {
-			v.hidden--
+			v.hiddenDepth--
 		}
 	case slices.Contains(blocks, name):
 		v.endLine()
 		if name == "pre" {
-			v.pre = max(v.pre-1, 0)
+			v.preDepth = max(v.preDepth-1, 0)
 		}
 	}
 }
 
-// text adds s, text between tags with its character references, to the line. Inside pre, each line break of s
-// ends a line.
-func (v *viewer) text(s string) {
-	if v.hidden > 0 {
+func (v *viewer) addText(s string) {
+	if v.hiddenDepth > 0 {
 		return
 	}
 
 	lines := strings.Split(html.UnescapeString(s), "\n")
 	for i, line := range lines {
 		v.line.WriteString(line)
-		if v.pre > 0 && i < len(lines)-1 {
+		if v.preDepth > 0 && i < len(lines)-1 {
 			v.endLine()
 		}
 	}
 }
 
-// endLine ends the line, which is kept unless it is blank. Outside pre, each run of space in the line becomes one
-// space.
 func (v *viewer) endLine() {
 	line := strings.TrimRight(v.line.String(), " \t\r")
-	if v.pre == 0 {
+	if v.preDepth == 0 {
 		line = strings.Join(strings.Fields(line), " ")
 	}
 
@@ -188,7 +178,6 @@ func (v *viewer) endLine() {
 	v.line.Reset()
 }
 
-// after returns what follows the first end in s, or "" where s holds no end.
 func after(s, end string) string {
 	_, rest, found := strings.Cut(s, end)
 	if !found {
@@ -198,5 +187,4 @@ func after(s, end string) string {
 	return rest
 }
 
-// isLetter reports whether c is an ASCII letter, which starts a tag's name.
 func isLetter(c byte) bool { return 'a' <= c|0x20 && c|0x20 <= 'z' }

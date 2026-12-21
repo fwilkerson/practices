@@ -1,5 +1,5 @@
-// Package capture writes what a program showed its user in a test, so the prose agent can judge it as that user. A
-// test passes each state it reached to Text or Page:
+// Package capture saves the text a program showed its user in a test, so a reviewer can read it as that user would.
+// The test names each state it reached:
 //
 //	func TestCheckout(t *testing.T) {
 //		_, page := diner.Get(t, "/cart")
@@ -9,8 +9,7 @@
 //		capture.Text(t, "a refund of an order that does not exist", "$ shop refund 42\n"+string(out))
 //	}
 //
-// Each test writes one file, its capture, under testdata/shown in its package's directory. The capture above is
-// testdata/shown/TestCheckout.txtar:
+// If the test passes, its states replace the ones in its capture, the file testdata/shown/TestCheckout.txtar:
 //
 //	TestCheckout shows each state below. go test writes this file again on each run.
 //	-- an empty cart --
@@ -21,23 +20,8 @@
 //	$ shop refund 42
 //	shop: no order 42. Run shop orders to list them.
 //
-// A capture holds the states in the order the test showed them. Each run of the test that passes writes the whole file
-// again, unless the file holds those states already. So the file holds the states of the last run that passed. A run
-// that shows nothing new leaves the file's time as it was. So go test's cache keeps the result of each package that
-// read the file. A test that fails writes nothing. A subtest writes a
-// file of its own, in a directory named for its parent. In a file's name, an underscore stands for each character of
-// the test's name that go get refuses, such as a quote. A dash starts a part of the name that is empty, or that starts
-// with a dot or an underscore. Check each capture in. Then a review shows how the text a user sees changed, and
-// repotest.Shown reads in CI what it reads on your machine. A test replaces a value that changes on each run, such as
-// an id or a time, before it passes the text.
-//
-// Page turns HTML into the text a user sees, in the order of the source. Each block, such as a heading, a paragraph
-// or a list item, is a line. It leaves out tags, scripts, styles, templates and comments. It leaves out an element
-// with the hidden attribute too, and an input of type hidden. It keeps the value of an input that is a button, and an
-// input's placeholder. It reads no style sheet, so CSS that hides or moves an element changes nothing.
-//
-// A capture whose test is gone stays until someone deletes it, and repotest.Shown fails on it. Command prose lists
-// each line of a capture's states as a piece whose reader is the program's user.
+// Check the capture in, and each diff shows how the text changed. Replace an id, a time or anything else that varies
+// between runs before you pass the text.
 package capture
 
 import (
@@ -52,20 +36,15 @@ import (
 	"github.com/fwilkerson/practices/internal/prose"
 )
 
-// dir is the directory of the test's package, where go test starts the test. A test that changes its working
-// directory still writes its capture there.
+// dir is read at startup, since a test may change its working directory.
 var dir, _ = os.Getwd()
 
-// shown holds the states that each test has shown, in order, by the test.
 var shown struct {
 	sync.Mutex
 	states map[testing.TB][]prose.State
 }
 
-// Text adds a state to t's capture: text, what a command printed, as its user saw it. state names what the user did
-// or saw happen, such as "a refund of an order that does not exist". Each non-breaking space of text becomes a space,
-// so a capture of go-cmp's output reads the same on each run. When t ends, Text writes the capture, unless t failed.
-// It fails t when it cannot write it.
+// Text adds what a command printed to t's capture. state says what the user did or saw, such as "an empty cart".
 func Text(t testing.TB, state, text string) {
 	t.Helper()
 	shown.Lock()
@@ -78,17 +57,18 @@ func Text(t testing.TB, state, text string) {
 		t.Cleanup(func() { write(t) })
 	}
 
+	// go-cmp swaps in non-breaking spaces at random, which would change the capture on each run.
 	text = strings.ReplaceAll(text, "\xc2\xa0", " ")
 	shown.states[t] = append(shown.states[t], prose.State{Name: state, Text: text})
 }
 
-// write writes t's capture, which holds each state that t showed, unless t failed. It fails t when it cannot.
 func write(t testing.TB) {
 	shown.Lock()
 	states := shown.states[t]
 	delete(shown.states, t)
 	shown.Unlock()
 
+	// A failed test may have stopped before it showed every state.
 	if t.Failed() {
 		return
 	}
@@ -98,16 +78,15 @@ func write(t testing.TB) {
 	}
 }
 
-// Page adds a state to t's capture, as Text does: the text a user sees on page, which is HTML. state names what the
-// user did or saw happen, such as "an empty cart".
+// Page adds the text a user sees on an HTML page to t's capture. It reads no CSS, so it keeps text that only a style
+// sheet hides.
 func Page(t testing.TB, state, page string) {
 	t.Helper()
 	Text(t, state, visible(page))
 }
 
-// writeFile writes body to the file at path, unless the file holds body already, and makes the directories above it.
-// It renames a new file into place, so a test of another package that reads the file never reads half of it.
 func writeFile(path string, body []byte) error {
+	// A new modification time would make go test rerun each package whose tests read the file.
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, body) {
 		return nil
 	}
@@ -116,6 +95,7 @@ func writeFile(path string, body []byte) error {
 		return err
 	}
 
+	// Rename a finished file into place, so a test of another package never reads half of one.
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".capture-*")
 	if err != nil {
 		return err
