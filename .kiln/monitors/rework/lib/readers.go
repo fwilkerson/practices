@@ -3,8 +3,9 @@
 //	go run .kiln/monitors/rework/lib/readers.go internal/style
 //
 // It starts three new readers, the agent of .claude/agents/reader.md, and fails if two of them grade one sentence
-// "wrong". It runs once. No reader ever returns an empty list, so a loop until one does would not end. Of 54 readers on
-// six packages' docs, none did, and a "wrong" that only one of three gave did not come back in nine more.
+// "wrong". It runs once. A reader of a long page always finds something, so a loop that waits for an empty list would
+// not end. Of 54 readers on six docs, none gave an empty list. A "wrong" that only one of three gave did not come back
+// in nine more.
 package main
 
 import (
