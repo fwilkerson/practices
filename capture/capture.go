@@ -21,7 +21,7 @@
 //	shop: no order 42. Run shop orders to list them.
 //
 // Check the file in, and each diff shows how the text changed. An id or a time would change the file on every run.
-// Swap each for a fixed value before you call Text or Page.
+// In your test, swap each for a fixed value before you call Text or Page.
 package capture
 
 import (
@@ -89,7 +89,7 @@ func Page(t testing.TB, state, page string) {
 }
 
 func writeFile(path string, body []byte) error {
-	// Don't rewrite an unchanged file: when a file's timestamp changes, go test reruns the tests that read it.
+	// Skip the write if nothing changed, since any write makes go test discard cached test results.
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, body) {
 		return nil
 	}
