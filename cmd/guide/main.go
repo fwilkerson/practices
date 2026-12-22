@@ -1,13 +1,17 @@
-// Command guide prints the guide, Writing and Judging a Go API, as Markdown:
+// Command guide prints Writing and Judging a Go API, the rules a project's Go code is written and judged by:
 //
 //	$ go tool guide
 //	# Writing and Judging a Go API
 //
 //	The rules a project's Go code is written and judged by. ...
 //
-// The guide is built into the command. So a project reads the guide of the module version its go.mod names, and
-// needs no path to the module. A project keeps a copy with go tool guide > docs/guide.md, and repotest.Guide fails
-// while the copy is stale.
+// Save a copy in your project, so its reviewers and agents can read the rules by a path:
+//
+//	$ go tool guide > docs/guide.md
+//
+// The guide is Markdown, and is built into the command. So you always get the guide of the module version that your
+// go.mod names. Save the copy again after you upgrade the module. In a test, repotest.Guide fails while the copy
+// differs from the guide.
 package main
 
 import (
