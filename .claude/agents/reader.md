@@ -24,4 +24,4 @@ few failures, and a page with none is a good result.
 
 For each failure, give one line: a grade, then the exact quote, then " => ", then the question you were left with. The
 grade is "wrong" if, without the answer, you would write your call wrong or could not write it. It is "stop" if you
-stopped, but would still write your call right. Give nothing else.
+stopped, but would still write your call right. Give nothing else. If no sentence failed you, reply "None."
