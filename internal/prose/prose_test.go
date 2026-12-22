@@ -332,7 +332,7 @@ func TestText(t *testing.T) {
 		"two lines of a capture":                   {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "\n" + words(13) + "\n", nil},
 	} {
 		var got []int
-		for _, p := range style.Long(Text(tc.path, []byte(tc.src)), "long") {
+		for _, p := range style.LongSentences(Text(tc.path, []byte(tc.src)), "long") {
 			got = append(got, p.Line)
 		}
 

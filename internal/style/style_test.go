@@ -11,22 +11,27 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-func TestStyle(t *testing.T) {
-	for rule, tc := range map[string]styleCase{
+type checkCase struct {
+	body, want string // An empty want means that Check leaves body as it is.
+	problems   []string
+}
+
+func TestCheckBlankLines(t *testing.T) {
+	testCheck(t, map[string]checkCase{
 		"a blank line follows a closing brace": {
 			body:     "if ok {\n\treturn\n}\nf()",
 			want:     "if ok {\n\treturn\n}\n\nf()",
 			problems: []string{needsBlank},
 		},
-		"a func literal's brace counts": {
+		"a blank line follows a func literal's closing brace": {
 			body:     "defer func() {\n\tf()\n}()\nf()",
 			want:     "defer func() {\n\tf()\n}()\n\nf()",
 			problems: []string{needsBlank},
 		},
-		"cases are not statements": {
+		"a case may follow a closing brace directly": {
 			body: "switch {\ncase ok:\n\tif ok {\n\t\treturn\n\t}\ndefault:\n}",
 		},
-		"a composite literal's brace does not": {
+		"a line may follow a composite literal's closing brace directly": {
 			body: "x := []int{\n\t1,\n}\nf(x)",
 		},
 		"an if sits under what it checks": {
@@ -39,11 +44,31 @@ func TestStyle(t *testing.T) {
 			want:     "err := walk(func() {\n\tf()\n})\nif err != nil {\n\treturn\n}",
 			problems: []string{extraBlank},
 		},
-		"other blank lines are the writer's call": {
+		"a blank line follows a closing brace inside a case": {
+			body:     "switch {\ncase ok:\n\tif ok {\n\t\treturn\n\t}\n\tf()\n}",
+			want:     "switch {\ncase ok:\n\tif ok {\n\t\treturn\n\t}\n\n\tf()\n}",
+			problems: []string{needsBlank},
+		},
+		"an if with an init may sit apart": {
+			body: "x := f()\n\nif y := g(); x == y {\n\treturn\n}",
+		},
+		"the blank identifier is not a name to check": {
+			body: "_ = f()\n\nif g(func(_ int) {}) {\n\treturn\n}",
+		},
+		"a blank line anywhere else is the writer's choice": {
 			body: "x := f()\n\ng(x)\ny := f()\nif ok {\n\treturn\n}",
 		},
+	})
+}
+
+func TestCheckLinesAndSentences(t *testing.T) {
+	testCheck(t, map[string]checkCase{
 		"a line is at most 120 columns": {
 			body:     "f(\"" + strings.Repeat("x", 120) + "\")",
+			problems: []string{tooWide},
+		},
+		"a tab counts as 4 columns": {
+			body:     "f(\"" + strings.Repeat("x", 113) + "\")",
 			problems: []string{tooWide},
 		},
 		"a file is formatted as gofmt formats it": {
@@ -53,10 +78,13 @@ func TestStyle(t *testing.T) {
 		},
 		"a comment sentence has at most 25 words": {
 			body:     "// " + strings.Repeat("of ", 25) + "more.\nf()",
-			problems: []string{tooLong},
+			problems: []string{longInComment},
 		},
 		"a sentence may end a line and start the next": {
 			body: "// " + strings.Repeat("word ", 10) + "end. Then\n// " + strings.Repeat("word ", 10) + "end.\nf()",
+		},
+		"a sentence ends with its paragraph": {
+			body: "// " + strings.Repeat("of ", 15) + "more\n//\n// " + strings.Repeat("of ", 15) + "more\nf()",
 		},
 		"a list item may be longer": {
 			body: "//   - " + strings.Repeat("word ", 15) + "word\n//     " + strings.Repeat("word ", 15) + "word.\nf()",
@@ -67,35 +95,32 @@ func TestStyle(t *testing.T) {
 		"a table row may be wider": {
 			body: "_ = []string{\n\t\"" + strings.Repeat("x", 120) + "\",\n}",
 		},
-	} {
-		t.Run(rule, func(t *testing.T) { checkStyle(t, tc) })
+	})
+}
+
+func testCheck(t *testing.T, cases map[string]checkCase) {
+	for rule, tc := range cases {
+		t.Run(rule, func(t *testing.T) {
+			fixed, problems, err := Check("p.go", []byte(fileWithBody(tc.body)))
+			claim.Must(t, err)
+
+			var found []string
+			for _, p := range problems {
+				found = append(found, p.Msg)
+				if fixable := tc.want != ""; p.Fixed != fixable {
+					t.Errorf("%q has Fixed = %t; want %t", p.Msg, p.Fixed, fixable)
+				}
+			}
+
+			want := fileWithBody(cmp.Or(tc.want, tc.body))
+			if got := string(fixed); got != want || !slices.Equal(found, tc.problems) {
+				t.Errorf("got\n%s%q\nwant\n%s%q", got, found, want, tc.problems)
+			}
+		})
 	}
 }
 
-// styleCase is a function body and the problems that style reports in it. want is the body that style returns. An
-// empty want means style returns body unchanged.
-type styleCase struct {
-	body, want string
-	problems   []string
-}
-
-func checkStyle(t *testing.T, tc styleCase) {
-	want := cmp.Or(tc.want, tc.body)
-	out, problems, err := Check("p.go", []byte(wrap(tc.body)))
-	claim.Must(t, err)
-
-	var found []string
-	for _, p := range problems {
-		found = append(found, p.Msg)
-	}
-
-	if got := string(out); got != wrap(want) || !slices.Equal(found, tc.problems) {
-		t.Errorf("got\n%s%q\nwant\n%s%q", got, found, wrap(want), tc.problems)
-	}
-}
-
-// wrap returns the source of a Go file whose one function has body as its body.
-func wrap(body string) string {
+func fileWithBody(body string) string {
 	lines := strings.Split(body, "\n")
 	for i, l := range lines {
 		if l != "" {
@@ -125,27 +150,25 @@ func TestGenerated(t *testing.T) {
 	}
 }
 
-// TestWalk plants files in a scratch tree. Walk visits only the one a person wrote, outside a directory ./... skips.
 func TestWalk(t *testing.T) {
-	root := t.TempDir()
+	t.Chdir(t.TempDir())
 	for path, src := range map[string]string{
 		"order.go":              "package order\n",
 		"order_templ.go":        "// Code generated by templ - DO NOT EDIT.\n\npackage order\n",
 		"testdata/fixture.go":   "package fixture\n",
 		".worktrees/x/order.go": "package order\n",
 	} {
-		path = filepath.Join(root, path)
 		claim.Must(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		claim.Must(t, os.WriteFile(path, []byte(src), 0o644))
 	}
 
 	var got []string
-	claim.Must(t, Walk(root, func(path string, _ []byte) error {
+	claim.Must(t, Walk(".", func(path string, _ []byte) error {
 		got = append(got, path)
 		return nil
 	}))
 
-	if want := []string{filepath.Join(root, "order.go")}; !slices.Equal(got, want) {
+	if want := []string{"order.go"}; !slices.Equal(got, want) {
 		t.Errorf("Walk visited %q; want %q", got, want)
 	}
 }

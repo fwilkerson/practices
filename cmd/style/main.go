@@ -84,7 +84,7 @@ func main() {
 // root is a Markdown file, it lists that file's long sentences. It reports whether it printed a problem.
 func check(root string, list bool) (bool, error) {
 	if strings.HasSuffix(root, ".md") {
-		return long(root, style.LongDoc)
+		return long(root, style.LongInMarkdown)
 	}
 
 	wrong := false
@@ -100,7 +100,7 @@ func check(root string, list bool) (bool, error) {
 
 	captures, err := prose.Captures(root)
 	for _, path := range captures {
-		printed, readErr := long(path, style.LongShown)
+		printed, readErr := long(path, style.LongInCapture)
 		wrong, err = wrong || printed, errors.Join(err, readErr)
 	}
 
@@ -111,7 +111,7 @@ func check(root string, list bool) (bool, error) {
 // whether it printed any.
 func long(path, msg string) (bool, error) {
 	src, err := os.ReadFile(path)
-	problems := style.Long(prose.Text(path, src), msg)
+	problems := style.LongSentences(prose.Text(path, src), msg)
 	for _, p := range problems {
 		fmt.Printf("%s:%d: %s\n", path, p.Line, p.Msg)
 	}
