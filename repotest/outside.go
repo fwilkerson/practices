@@ -23,11 +23,13 @@ type goPackage struct {
 }
 
 // Outside fails t when a package imports a module that you have not listed for it. So nobody adds a dependency
-// without a row that a reviewer sees. outside maps a package to the modules it may import:
+// without a row that a reviewer sees. outside maps a package to the modules it may import, or to packages of them:
 //
 //	var outside = map[string][]string{
 //		// The standard library has no WebSocket.
 //		"internal/feed": {"github.com/coder/websocket"},
+//		// Only httpproxy, and the packages below it.
+//		"internal/proxy": {"golang.org/x/net/http/httpproxy"},
 //	}
 //
 // A key is the package's path within your module, or "." for the root package. The imports of a package's tests count
@@ -91,11 +93,16 @@ func goList(args ...string) ([]goPackage, error) {
 	return packages, nil
 }
 
-// notIn returns the imports whose module is not in allowed. modules maps each package to its module.
+// notIn returns the imports that no row of allowed covers. A row is a module, or a package within one, which covers the
+// packages below it too. modules maps each package to its module.
 func notIn(allowed, imports []string, modules map[string]string) []string {
 	var found []string
 	for _, imp := range imports {
-		if !slices.Contains(allowed, modules[imp]) {
+		covers := func(row string) bool {
+			inModule := strings.HasPrefix(row, modules[imp]+"/")
+			return row == modules[imp] || inModule && strings.HasPrefix(imp+"/", row+"/")
+		}
+		if !slices.ContainsFunc(allowed, covers) {
 			found = append(found, imp)
 		}
 	}

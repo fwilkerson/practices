@@ -30,6 +30,8 @@ The package doc and the doc of each public name are read without the code, throu
 - Open with what the package or the function does for its caller, in plain words. Then say why or when they need it.
 - Show an example early.
 - After that, say only what would surprise a caller.
+- Keep each promise that the old doc made and the code still keeps, such as an input it accepts. A caller may rely on
+  it. Compare the old doc with yours before you commit.
 - Put each other exported name in brackets, as in [Walk].
 
 ## Private code gets few comments

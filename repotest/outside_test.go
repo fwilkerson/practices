@@ -65,6 +65,28 @@ replace (
 	capture.Text(t, "four imports of modules that no row lists", strings.Join(got, "\n"))
 }
 
+// TestUnlistedPackage lists one package of a module, whose other packages then have no row.
+func TestUnlistedPackage(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27\n\nrequire example.com/log v0.0.0\n\n"+
+		"replace example.com/log => ./mods/log\n")
+	write(t, root, "mods/log/go.mod", "module example.com/log\n\ngo 1.27\n")
+	for _, pkg := range []string{"text", "text/color", "textual"} {
+		write(t, root, "mods/log/"+pkg+"/a.go", "package a\n")
+	}
+
+	write(t, root, "shop.go", "package shop\n\nimport (\n\t_ \"example.com/log/text\"\n"+
+		"\t_ \"example.com/log/text/color\"\n\t_ \"example.com/log/textual\"\n)\n")
+
+	t.Chdir(root)
+	got := strings.Join(failures(func(t testing.TB) {
+		Outside(t, map[string][]string{".": {"example.com/log/text"}})
+	}), "\n")
+	if !claim.Holds(strings.Count(got, " imports ") == 1, strings.Contains(got, "imports example.com/log/textual:")) {
+		t.Errorf("Outside reported %q, want example.com/log/textual alone", got)
+	}
+}
+
 // TestUnlistedPrefix imports two modules that no row lists. The path of one starts with a listed module's path, and
 // the path of the other with the main module's.
 func TestUnlistedPrefix(t *testing.T) {
