@@ -181,8 +181,8 @@ The developer reads it to decide whether to accept the rework, without opening t
 and why it reads better. Give the old and the new words of each message you changed. For each bug you fixed, give what
 the code did, what it does now, and the test that shows it. Then list each file you added under `bugs/`, with its bug in
 one sentence, each question that only the developer can answer, and each exported name that nothing needs. List each
-question of the readers that you skipped, and why. End with the line that titles the commit, such as:
+question of the readers that you skipped, and why.
 
-```json
+End with one bare line that titles the commit. kiln reads only your last line, so put no code fence around it:
+
 {"title": "refactor(claim): make the package read once"}
-```
