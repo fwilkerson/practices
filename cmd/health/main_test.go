@@ -44,6 +44,11 @@ func TestComplexity(t *testing.T) {
 				strings.Repeat("for range g(a && b) {\n}\n", 4) + "}\n",
 			want: []string{"f has a cognitive complexity of 16, over 15"},
 		},
+		"a chain in a switch's header costs too": {
+			src: "func f(a, b bool) {\n" + strings.Repeat("switch g(a || b) {\n}\n", 4) +
+				strings.Repeat("switch v := g(a || b).(type) {\n}\n", 4) + "}\n",
+			want: []string{"f has a cognitive complexity of 16, over 15"},
+		},
 		"an else costs one, whatever its depth": {
 			src: "func f(a int) {\nif a > 0 {\na++\n}" + strings.Repeat(" else if a > 1 {\na++\n}", 14) + "\n}\n",
 		},
@@ -109,6 +114,10 @@ func TestConditionsAndParameters(t *testing.T) {
 			src:  "func f(a, b, c bool) {\nif a && b || c {\nreturn\n}\n}\n",
 			want: []string{"f has a condition with 2 of && and ||"},
 		},
+		"a negated condition counts too": {
+			src:  "func f(a, b, c bool) {\nif !(a && b && c) {\nreturn\n}\n}\n",
+			want: []string{"f has a condition with 2 of && and ||"},
+		},
 		"a loop has a condition too": {
 			src:  "func f(a, b, c bool) {\nfor a && b || c {\n}\n}\n",
 			want: []string{"f has a condition with 2 of && and ||"},
@@ -154,6 +163,12 @@ func TestDuplicatesAndPassThroughs(t *testing.T) {
 		},
 		"a function that drops a parameter is no pass-through": {
 			src: "func f(a, b int) {\ng(a)\n}\n",
+		},
+		"a function that passes one parameter twice, and drops another, is no pass-through": {
+			src: "func f(a, b int) {\ng(a, a)\n}\n",
+		},
+		"a call of a builtin or a conversion is no pass-through": {
+			src: "func f(s []int) int {\nreturn len(s)\n}\n\nfunc g(b []byte) string {\nreturn string(b)\n}\n",
 		},
 		"a function with no parameter is no pass-through": {
 			src: "func f() {\ng()\n}\n",
@@ -215,6 +230,31 @@ func TestCheckSkipsGeneratedFiles(t *testing.T) {
 	}, "order.go: f takes 5 parameters, over 4")
 }
 
+func TestLineDirective(t *testing.T) {
+	src := "package p\n\n//line x.go:9000\nfunc f(a, b, c, d, e int) {}\n"
+	failures, err := checkFile("p.go", []byte(src), map[string]string{})
+	claim.Must(t, err)
+
+	if len(failures) != 1 || failures[0].line != 4 {
+		t.Errorf("checkFile = %+v; want one failure, at line 4", failures)
+	}
+}
+
+func TestCheckReadsEachDirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, dir := range []string{"cart", "order"} {
+		claim.Must(t, os.Mkdir(dir, 0o755))
+		claim.Must(t, os.WriteFile(dir+"/p.go", []byte("package p\n\nfunc f(a, b, c, d, e int) {}\n"), 0o644))
+	}
+
+	failures, err := check([]string{"cart", "order"})
+	claim.Must(t, err)
+
+	if len(failures) != 2 {
+		t.Errorf("check = %+v; want a failure in each directory", failures)
+	}
+}
+
 func TestCheckFindsDuplicateInAnotherFile(t *testing.T) {
 	f, g, _ := strings.Cut(twoWithOneBody, "\n\n")
 	testCheck(t, map[string]string{
@@ -230,7 +270,7 @@ func testCheck(t *testing.T, files map[string]string, want string) {
 		claim.Must(t, os.WriteFile(name, []byte(src), 0o644))
 	}
 
-	failures, err := check(".")
+	failures, err := check([]string{"."})
 	claim.Must(t, err)
 
 	var got []string

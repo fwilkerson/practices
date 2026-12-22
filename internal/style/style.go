@@ -61,16 +61,15 @@ type Problem struct {
 	Fixed bool
 }
 
-// Walk calls visit for each Go file under root, except generated files. It skips the directories that ./... skips,
-// such as testdata.
+// Walk calls visit for each Go file under root, except generated files. It skips each directory that [SkipsDir] names.
 func Walk(root string, visit func(path string, src []byte) error) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return err
 		case d.IsDir() && path == root:
-			return nil // The usual root is ".", which skipsDir would take for a hidden directory.
-		case d.IsDir() && skipsDir(d.Name()):
+			return nil // The usual root is ".", which SkipsDir would take for a hidden directory.
+		case d.IsDir() && SkipsDir(d.Name()):
 			return filepath.SkipDir
 		case d.IsDir() || !strings.HasSuffix(path, ".go"):
 			return nil
@@ -85,7 +84,9 @@ func Walk(root string, visit func(path string, src []byte) error) error {
 	})
 }
 
-func skipsDir(name string) bool {
+// SkipsDir reports whether name is testdata, vendor, or starts with . or _. A command that reads Go files skips such a
+// directory, as go test ./... does.
+func SkipsDir(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor"
 }
 

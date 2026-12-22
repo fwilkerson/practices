@@ -175,7 +175,7 @@ func listed(t testing.TB, fix, tool string, args ...string) {
 }
 
 // score matches the line go tool health prints for a file under 10: the score, two spaces, then the path.
-var score = regexp.MustCompile(`(?m)^ ?(\d+) {2}(\S+)$`)
+var score = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
 
 // scores reads the score of each file under 10 from what go tool health printed.
 func scores(out string) map[string]string {

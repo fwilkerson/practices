@@ -1,8 +1,11 @@
 package practices_test
 
 import (
+	"bytes"
 	"testing"
 
+	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/style"
 	"github.com/fwilkerson/practices/repotest"
 )
 
@@ -19,4 +22,15 @@ var outside = map[string][]string{
 	"internal/prose": {"golang.org/x/mod"},
 	// CheckDir lists each file of this module that go get refuses. TestFetch fails on one.
 	".": {"golang.org/x/mod"},
+}
+
+func TestPositions(t *testing.T) {
+	claim.Must(t, style.Walk(".", func(path string, src []byte) error {
+		if bytes.Contains(src, []byte("fset"+".Position(")) {
+			t.Errorf("%s calls Position, which a //line directive can send past the end of the file. "+
+				"Call PositionFor(pos, false).", path)
+		}
+
+		return nil
+	}))
 }

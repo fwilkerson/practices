@@ -318,7 +318,7 @@ func (l loaded) key(obj types.Object) string {
 		return fn.Origin().FullName()
 	}
 
-	return "var " + l.fset.Position(obj.Pos()).String()
+	return "var " + l.fset.PositionFor(obj.Pos(), false).String()
 }
 
 // showsText reports whether param, a parameter of obj, shows text. obj is then a func of the standard library that

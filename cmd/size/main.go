@@ -177,12 +177,7 @@ func tree(root string) (total count, err error) {
 	return total, err
 }
 
-// skip reports whether e is a directory that ./... skips: testdata, vendor, or a name that starts with . or _.
-func skip(e fs.DirEntry) bool {
-	dir := e.Name()
-	return e.IsDir() &&
-		(strings.HasPrefix(dir, ".") || strings.HasPrefix(dir, "_") || dir == "testdata" || dir == "vendor")
-}
+func skip(e fs.DirEntry) bool { return e.IsDir() && style.SkipsDir(e.Name()) }
 
 func file(path string) (count, error) {
 	src, err := os.ReadFile(path)
