@@ -143,7 +143,7 @@ func Style(t testing.TB, docs ...string) {
 	t.Helper()
 	args := []string{"tool", "style", "-l", "."}
 	for _, pattern := range docs {
-		found, _ := filepath.Glob(pattern)
+		found, _ := filepath.Glob(fromRoot(pattern))
 		if len(found) == 0 {
 			t.Errorf("%s matches no file. Fix the path, or drop it from the test.", pattern)
 		}

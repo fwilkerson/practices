@@ -109,6 +109,17 @@ func TestShownZero(t *testing.T) {
 	}
 }
 
+// TestStyleRoot holds that Style takes /README.md from the root of the repository, as Links and Names do.
+func TestStyleRoot(t *testing.T) {
+	fakeGo(t, "echo \"$@\"; exit 1")
+	t.Chdir(t.TempDir())
+	write(t, ".", "README.md", "# Shop\n")
+	got := strings.Join(failures(func(t testing.TB) { Style(t, "/README.md") }), "\n")
+	if !claim.Holds(!strings.Contains(got, "matches no file"), strings.Contains(got, "tool style -l . README.md\n")) {
+		t.Errorf("Style reported %q, want it to run go tool style on README.md", got)
+	}
+}
+
 // TestToolChecks runs each check that runs the go command, with a stand-in for it that prints what the tool would.
 func TestToolChecks(t *testing.T) {
 	held := func(t testing.TB) { Health(t, nil) }
