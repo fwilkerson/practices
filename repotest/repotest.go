@@ -1,6 +1,5 @@
-// Package repotest holds a repository to the practices guide, with checks that fail go test. One fails on a link to a
-// missing file, and another on a func that nothing calls. Call each check you want from a test at the repository's
-// root:
+// Package repotest holds a repository to the practices guide, with checks that fail go test. Call each check you
+// want from a test at the repository's root:
 //
 //	// held is the score of each file that scores under 10.
 //	var held = map[string]string{"internal/feed/feed.go": "9"}
@@ -27,7 +26,7 @@
 //
 //	README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 //
-// The tests must sit at the root, since each check reads the directory that its test runs in. [Facts] is the
+// The tests must sit at the root, since a check reads only the directory of its test and those below. [Facts] is the
 // exception: each package calls it from a test of its own, to check the numbers in the package doc.
 //
 // Some checks rely on a command that go tool runs, so your go.mod needs a tool line for each:
@@ -42,6 +41,7 @@ package repotest
 
 import (
 	"bytes"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -53,6 +53,8 @@ import (
 	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/claim"
 )
+
+const practicesModule = "github.com/fwilkerson/practices"
 
 // healthScore finds the score and the path in a line such as " 9  order/order.go".
 var healthScore = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
@@ -85,11 +87,11 @@ func Guide(t testing.TB, path string) {
 // A file that is not in held must score 10. Health also fails when a file scores higher than held says.
 func Health(t testing.TB, held map[string]string) {
 	t.Helper()
-	out, err := exec.Command("go", "tool", "health", ".").CombinedOutput()
-	got := scores(string(out))
+	out, stderr, err := runTool(t, practicesModule+"/cmd/health", ".")
+	got := scores(out)
 	// The command also exits 1 when a file scores under 10, but then it prints the score.
 	if err != nil && len(got) == 0 {
-		t.Fatalf("go tool health .: %v\n%s", err, out)
+		t.Fatalf("go tool health .: %v\n%s", err, stderr)
 	}
 
 	if !maps.Equal(held, got) {
@@ -102,13 +104,12 @@ func Health(t testing.TB, held map[string]string) {
 // Modern fails t when go fix would change your code, such as to write a loop as for i := range 3.
 func Modern(t testing.TB) {
 	t.Helper()
-	var stderr bytes.Buffer
-	cmd := exec.Command("go", "fix", "-diff", "./...")
-	cmd.Stderr = &stderr
-	// go fix prints its progress to standard error, such as "go: downloading x v1.0.0".
-	out, err := cmd.Output()
-	if err != nil || len(out) > 0 {
-		t.Errorf("go fix -diff ./...: %v\n%s%s\nRun go fix ./... to apply the changes.", err, out, &stderr)
+	diff, stderr, err := runGo("fix", "-diff", "./...")
+	switch {
+	case diff != "":
+		t.Errorf("go fix would change this code:\n%s\nRun go fix ./... to apply the changes.", diff)
+	case err != nil:
+		t.Errorf("go fix -diff ./...: %v\n%s", err, stderr)
 	}
 }
 
@@ -125,7 +126,7 @@ func Params(t testing.TB) {
 // ".claude/agents/*.md", and must match a file.
 func Style(t testing.TB, docs ...string) {
 	t.Helper()
-	args := []string{"tool", "style", "-l", "."}
+	args := []string{"-l", "."}
 	for _, pattern := range docs {
 		found, _ := filepath.Glob(fromRoot(pattern))
 		if len(found) == 0 {
@@ -135,9 +136,9 @@ func Style(t testing.TB, docs ...string) {
 		args = append(args, found...)
 	}
 
-	if out, err := exec.Command("go", args...).CombinedOutput(); err != nil {
-		t.Errorf("go %s: %v\n%s\nRun go tool style . to fix the formatting, the blank lines and the order. Fix a "+
-			"wide line or a long sentence by hand.", strings.Join(args, " "), err, out)
+	if out, stderr, err := runTool(t, practicesModule+"/cmd/style", args...); err != nil {
+		t.Errorf("go tool style %s: %v\n%s%s\nRun go tool style . to fix the formatting, the blank lines and the "+
+			"order. Fix a wide line or a long sentence by hand.", strings.Join(args, " "), err, out, stderr)
 	}
 }
 
@@ -145,20 +146,48 @@ func Style(t testing.TB, docs ...string) {
 // how to clear a finding.
 func failOnOutput(t testing.TB, fix, tool string, args ...string) {
 	t.Helper()
-	var findings, stderr bytes.Buffer
-	cmd := exec.Command("go", append([]string{"tool", tool}, args...)...)
-	cmd.Stdout, cmd.Stderr = &findings, &stderr
-	err := cmd.Run()
-
+	findings, stderr, err := runTool(t, tool, args...)
 	switch {
-	case strings.Contains(stderr.String(), "no such tool"):
-		t.Errorf("%sRun go get -tool %s to add it.", &stderr, tool)
 	// deadcode exits 0 even when it finds a func, so err alone would miss the finding.
-	case findings.Len() > 0:
-		t.Errorf("%s%s", &findings, fix)
+	case findings != "":
+		t.Errorf("%s%s", findings, fix)
 	case err != nil:
-		t.Errorf("go tool %s: %v\n%s", tool, err, &stderr)
+		t.Errorf("go tool %s: %v\n%s", tool, err, stderr)
 	}
+}
+
+func runGo(args ...string) (stdout, stderr string, err error) {
+	// go test repeats an old pass from its cache until a file or directory that the test itself read has changed. It
+	// does not see what a command such as go tool health reads, so read each directory here.
+	_ = filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if isHidden := path != "." && strings.HasPrefix(d.Name(), "."); isHidden && d.IsDir() {
+			return filepath.SkipDir
+		}
+
+		return err
+	})
+
+	var out, failed bytes.Buffer
+	cmd := exec.Command("go", args...)
+	cmd.Stdout, cmd.Stderr = &out, &failed
+	err = cmd.Run()
+	return out.String(), failed.String(), err
+}
+
+// runTool runs a command by its package path, and ends t when go.mod has no tool line for it.
+func runTool(t testing.TB, tool string, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	stdout, stderr, err = runGo(append([]string{"tool", tool}, args...)...)
+	if strings.Contains(stderr, "no such tool") {
+		add := "go get -tool " + tool
+		if strings.HasPrefix(tool, practicesModule) {
+			add = "go mod edit -tool=" + tool // go get would also upgrade the practices module.
+		}
+
+		t.Fatalf("%sRun %s to add it.", stderr, add)
+	}
+
+	return stdout, stderr, err
 }
 
 // scores maps the path of each file under 10 to its score.

@@ -1,7 +1,6 @@
 package repotest
 
 import (
-	"iter"
 	"maps"
 	"net/url"
 	"os"
@@ -21,8 +20,16 @@ var linkTarget = regexp.MustCompile(`\]\((?:<([^<>]+)>|([^)\s]+))`)
 // fileImport finds the @ of "Read @docs/guide.md", and none in dev@example.com.
 var fileImport = regexp.MustCompile("(^|\\s)@[~./\\w]")
 
-// codeSpan finds a code span within one line, between one, two or three backticks.
-var codeSpan = regexp.MustCompile("```.+?```|``.+?``|`[^`]*`")
+// codeSpan finds a code span, between one, two or three backticks. A span may start on one line and end on another. It
+// also finds the escaped backtick \`, which opens no span.
+var codeSpan = regexp.MustCompile("(?s)\\\\`|```.+?```|``.+?``|`[^`]*`")
+
+var (
+	heading = regexp.MustCompile(`^[\s>]*#{1,6}\s`)
+
+	// blockStart matches a blank line, a list item, a heading and a table row, each also in a quote such as "> - a".
+	blockStart = regexp.MustCompile(`^[\s>]*($|[-*+]\s|\d+[.)]\s|#{1,6}\s|\|)`)
+)
 
 type doc struct{ path, text string }
 
@@ -36,11 +43,10 @@ type doc struct{ path, text string }
 func Context(t testing.TB, limits map[string]int) {
 	t.Helper()
 	for _, d := range read(t, slices.Sorted(maps.Keys(limits))) {
-		for n, line := range unfenced(d.text) {
-			// Claude Code imports nothing from a code span.
-			if fileImport.MatchString(codeSpan.ReplaceAllString(line, "")) {
+		for i, line := range withoutCode(d.text) {
+			if fileImport.MatchString(line) {
 				t.Errorf("%s:%d: the line imports a file into every session. Name the file in words, for the agent "+
-					"that needs it to read.", d.path, n)
+					"that needs it to read.", d.path, i+1)
 			}
 		}
 
@@ -59,10 +65,11 @@ func Context(t testing.TB, limits map[string]int) {
 func Links(t testing.TB, docs ...string) {
 	t.Helper()
 	for _, d := range readDocs(t, docs) {
-		for n, line := range unfenced(d.text) {
-			for _, m := range linkTarget.FindAllStringSubmatch(codeSpan.ReplaceAllString(line, ""), -1) {
+		for i, line := range withoutCode(d.text) {
+			for _, m := range linkTarget.FindAllStringSubmatch(line, -1) {
 				if target := m[1] + m[2]; isBroken(d.path, target) {
-					t.Errorf("%s:%d: the link to %s names no file. Fix the path, or drop the link.", d.path, n, target)
+					t.Errorf("%s:%d: the link to %s names no file. Fix the path, or drop the link.",
+						d.path, i+1, target)
 				}
 			}
 		}
@@ -113,7 +120,7 @@ func readDocs(t testing.TB, patterns []string) []doc {
 	for _, pattern := range patterns {
 		paths, _ := filepath.Glob(fromRoot(pattern))
 		if len(paths) == 0 {
-			t.Fatalf("%s matches no file under .", pattern)
+			t.Fatalf("%s matches no file. Fix the path, or drop it from the test.", pattern)
 		}
 
 		docs = append(docs, read(t, paths)...)
@@ -122,14 +129,44 @@ func readDocs(t testing.TB, patterns []string) []doc {
 	return docs
 }
 
-// unfenced yields each line of a Markdown text that is outside a fenced code block, with its line number.
-func unfenced(text string) iter.Seq2[int, string] {
-	return func(yield func(int, string) bool) {
-		var fence prose.Fence
-		for i, line := range strings.Split(text, "\n") {
-			if !fence.Holds(line) && !yield(i+1, line) {
-				return
-			}
+// unfenced returns the lines of a Markdown text, and "" in place of each line of a fenced code block.
+func unfenced(text string) []string {
+	lines := strings.Split(text, "\n")
+	var fence prose.Fence
+	for i, line := range lines {
+		if fence.Holds(line) {
+			lines[i] = ""
 		}
 	}
+
+	return lines
+}
+
+// withoutCode returns the lines of a Markdown text without its code spans, and "" in place of each line of a fenced
+// code block.
+func withoutCode(text string) []string {
+	lines := unfenced(text)
+	start := 0
+	for i, line := range lines {
+		next := "" // The end of the text ends a block, as a blank line does.
+		if i+1 < len(lines) {
+			next = lines[i+1]
+		}
+
+		if !heading.MatchString(line) && !blockStart.MatchString(next) {
+			continue
+		}
+
+		// No code span goes past its block, so a lone backtick in one list item must not pair with one in the next.
+		block := lines[start : i+1]
+		plain := codeSpan.ReplaceAllStringFunc(strings.Join(block, "\n"), func(span string) string {
+			// Keep the line ends, so that a failure names the right line.
+			return strings.Repeat("\n", strings.Count(span, "\n"))
+		})
+
+		copy(block, strings.Split(plain, "\n"))
+		start = i + 1
+	}
+
+	return lines
 }

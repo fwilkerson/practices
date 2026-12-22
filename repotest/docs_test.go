@@ -125,6 +125,22 @@ func TestLinkInCode(t *testing.T) {
 	}
 }
 
+// TestLinkInWrappedCode wraps code spans over two lines. The span on lines 1 and 2 holds a link. The link on line 5
+// stands between two spans.
+func TestLinkInWrappedCode(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write(t, ".", "a.md", "Write `see\n[x](gone.md)` for a link.\n\n"+
+		"Run `go tool\nstyle` as [x](missing.md) and `y` say.\n"+
+		"A lone ` in one paragraph\n\nhides no [x](lost.md) in the next, and no `code`.\n")
+	want := []string{
+		"a.md:5: the link to missing.md names no file. Fix the path, or drop the link.",
+		"a.md:8: the link to lost.md names no file. Fix the path, or drop the link.",
+	}
+	if diff := claim.Diff(want, failures(func(t testing.TB) { Links(t, "a.md") })); diff != "" {
+		t.Errorf("Links' problems differ (-want +got):\n%s", diff)
+	}
+}
+
 // TestLinkTargets writes one file's path in each way that Markdown can, and a path in each way that names no file.
 func TestLinkTargets(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -140,5 +156,33 @@ func TestLinkTargets(t *testing.T) {
 	}
 	if diff := claim.Diff(want, failures(func(t testing.TB) { Links(t, "a.md") })); diff != "" {
 		t.Errorf("Links' problems differ (-want +got):\n%s", diff)
+	}
+}
+
+// TestLoneBacktick puts a backtick with no partner in the block above a link and an import. Neither may count as code.
+func TestLoneBacktick(t *testing.T) {
+	const live = "See [x](gone.md) and @a.md and `y`.\n"
+	for name, doc := range map[string]string{
+		"list items":          "- Press the ` key.\n- " + live,
+		"numbered items":      "1. Press the ` key.\n2. " + live,
+		"items in a quote":    "> - Press the ` key.\n> - " + live,
+		"above a heading":     "Press the ` key.\n## " + live,
+		"below a heading":     "## The ` key\n" + live,
+		"table rows":          "| the ` key |\n| " + live,
+		"a line of spaces":    "Press the ` key.\n  \n" + live,
+		"CRLF line ends":      "Press the ` key.\r\n\r\n" + live,
+		"an escaped backtick": "Press the \\` key.\n" + live,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			write(t, ".", "a.md", doc)
+			got := strings.Join(failures(func(t testing.TB) {
+				Links(t, "a.md")
+				Context(t, map[string]int{"a.md": 100})
+			}), "\n")
+			if !claim.Holds(strings.Contains(got, "link to gone.md"), strings.Contains(got, "imports a file")) {
+				t.Errorf("Links and Context reported %q, want the link and the import", got)
+			}
+		})
 	}
 }

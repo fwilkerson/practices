@@ -20,15 +20,17 @@ import (
 // Start with the counts that the first failure prints, and lower each as your tests show more. To list the messages
 // of a file, drop its row and run the test. Shown also fails on a capture whose test you renamed or deleted.
 //
-// A message is a string constant with a letter in it, in a Go file that is neither a test nor generated. It goes
-// unchanged to code that shows text:
+// A message is a string constant with a letter in it, in a Go file that is neither a test nor generated. The code
+// passes the message, alone or joined to other text, to one of these:
 //
 //   - a func of fmt, log or testing that prints, such as fmt.Errorf
 //   - errors.New, http.Error, and a usage of package flag
 //   - panic, print and println
 //   - a func of your module that passes its parameter, or a field, on to one of these
 //
-// A capture holds a message when one state of the capture holds the message's text, with anything in place of a verb
+// Shown misses a message that a local variable holds first.
+//
+// A capture holds a message when one call of capture.Text or capture.Page saved it, with anything in place of a verb
 // such as %d. To leave out a message that no user sees, write the comment //prose:internal at the end of its line, or
 // alone on the line above.
 func Shown(t testing.TB, held map[string]int) {

@@ -1,10 +1,8 @@
 package repotest
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +10,8 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-const practicesModule = "github.com/fwilkerson/practices"
+// standardLibrary is the module that go list names for a package such as fmt.
+const standardLibrary = ""
 
 // goPackage is what go list -json prints for a package.
 type goPackage struct {
@@ -22,8 +21,8 @@ type goPackage struct {
 	Imports, TestImports, XTestImports []string
 }
 
-// Outside fails t when a package imports a module that you have not listed for it. So nobody adds a dependency
-// without a row that a reviewer sees. outside maps a package to the modules it may import, or to packages of them:
+// Outside fails t when a package imports a module that you have not listed for it. outside maps a package to
+// the modules it may import, or to packages of them:
 //
 //	var outside = map[string][]string{
 //		// The standard library has no WebSocket.
@@ -45,7 +44,6 @@ func Outside(t testing.TB, outside map[string][]string) {
 	deps, err := goList("-deps", "-test", "./...")
 	claim.Must(t, err)
 
-	// go list names no module for a package of the standard library. It leaves out C, which cgo provides.
 	modules := map[string]string{}
 	for _, p := range deps {
 		// Go may build a package again for a test, as "example.com/log [example.com/shop.test]".
@@ -59,7 +57,7 @@ func Outside(t testing.TB, outside map[string][]string) {
 			key = within
 		}
 
-		allowed := append([]string{"", p.Module.Path}, outside[key]...)
+		allowed := append([]string{standardLibrary, p.Module.Path}, outside[key]...)
 		inTests := append([]string{practicesModule}, allowed...)
 		found := slices.Concat(notIn(allowed, p.Imports, modules), notIn(inTests, p.TestImports, modules),
 			notIn(inTests, p.XTestImports, modules))
@@ -72,16 +70,14 @@ func Outside(t testing.TB, outside map[string][]string) {
 }
 
 func goList(args ...string) ([]goPackage, error) {
-	var out, failed bytes.Buffer
 	args = append([]string{"list", "-json=ImportPath,Module,Imports,TestImports,XTestImports"}, args...)
-	cmd := exec.Command("go", args...)
-	cmd.Stdout, cmd.Stderr = &out, &failed
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("go list: %w\n%s", err, &failed)
+	out, stderr, err := runGo(args...)
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, stderr)
 	}
 
 	var packages []goPackage
-	for dec := json.NewDecoder(&out); dec.More(); {
+	for dec := json.NewDecoder(strings.NewReader(out)); dec.More(); {
 		var p goPackage
 		if err := dec.Decode(&p); err != nil {
 			return nil, fmt.Errorf("go list: %w", err)

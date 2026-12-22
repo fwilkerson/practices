@@ -2,12 +2,15 @@ package repotest
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
@@ -31,6 +34,48 @@ func TestBrokenModule(t *testing.T) {
 	}
 
 	capture.Text(t, "a go.mod that go refuses", strings.Join(got, "\n"))
+}
+
+// TestCachedPass runs a module's root test before and after an edit that go tool health would find. go test must not
+// answer the second run from its cache.
+func TestCachedPass(t *testing.T) {
+	practices, err := filepath.Abs("..")
+	claim.Must(t, err)
+	sum, err := os.ReadFile("../go.sum")
+	claim.Must(t, err)
+	root := t.TempDir()
+	write(t, root, "go.sum", string(sum))
+	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27.2\n\n"+
+		"require "+practicesModule+" v0.0.0\n\nreplace "+practicesModule+" => "+practices+"\n\n"+
+		"tool "+practicesModule+"/cmd/health\n")
+	write(t, root, "style_test.go", "package shop\n\nimport (\n\t\"testing\"\n\n"+
+		"\t\""+practicesModule+"/repotest\"\n)\n\n"+
+		"func TestHealth(t *testing.T) { repotest.Health(t, nil) }\n")
+	write(t, root, "order/order.go", "package order\n\nfunc Total(a int) int { return a }\n")
+	// go test caches no result that read a file changed in the last two seconds.
+	hourAgo := time.Now().Add(-time.Hour)
+	claim.Must(t, filepath.WalkDir(root, func(path string, _ fs.DirEntry, _ error) error {
+		return os.Chtimes(path, hourAgo, hourAgo)
+	}))
+
+	goTest := func() (string, error) {
+		cmd := exec.Command("go", "test", ".")
+		cmd.Dir, cmd.Env = root, append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	for range 2 {
+		if out, err := goTest(); err != nil {
+			t.Fatalf("go test on clean code: %v\n%s", err, out)
+		}
+	}
+
+	write(t, root, "order/order.go",
+		"package order\n\nfunc Total(a, b, c, d, e int) int { return a + b + c + d + e }\n")
+	if out, err := goTest(); err == nil {
+		t.Errorf("go test passed after an edit that Health refuses:\n%s", out)
+	}
 }
 
 // TestFailOnOutput runs failOnOutput with a stand-in for the go command, a script that prints what a tool would.
@@ -137,7 +182,7 @@ func TestStyleRoot(t *testing.T) {
 	t.Chdir(t.TempDir())
 	write(t, ".", "README.md", "# Shop\n")
 	got := strings.Join(failures(func(t testing.TB) { Style(t, "/README.md") }), "\n")
-	if !claim.Holds(!strings.Contains(got, "matches no file"), strings.Contains(got, "tool style -l . README.md\n")) {
+	if !claim.Holds(!strings.Contains(got, "matches no file"), strings.Contains(got, "/cmd/style -l . README.md\n")) {
 		t.Errorf("Style reported %q, want it to run go tool style on README.md", got)
 	}
 }
@@ -152,14 +197,17 @@ func TestToolChecks(t *testing.T) {
 	}{
 		{"go tool style finds a problem", "echo 'order.go:16: the line breaks this rule: a blank line follows a closing brace'; exit 1",
 			style},
-		{"go fix would change the code", "echo '-for i := 0; i < 3; i++ {'; echo '+for i := range 3 {'", Modern},
+		{"go fix would change the code", "echo '-for i := 0; i < 3; i++ {'; echo '+for i := range 3 {'; exit 1", Modern},
+		{"go fix cannot load the code", "echo 'order.go:3:1: expected declaration' >&2; exit 1", Modern},
 		{"a file scores under 10", "echo 'order.go:11: Total takes 5 parameters, over 4'; echo ' 9  order.go'; exit 1",
 			held},
-		{"go tool health cannot run", "echo 'go: no such tool health' >&2; exit 2", held},
+		{"go tool health cannot run", "echo 'health: order.go:3:1: expected declaration' >&2; exit 1", held},
+		{"go.mod names no health", `echo "go: no such tool \"$2\"" >&2; exit 2`, held},
+		{"go.mod names no style", `echo "go: no such tool \"$2\"" >&2; exit 2`, func(t testing.TB) { Style(t) }},
 		{"deadcode finds a func", "echo 'order.go:3:6: unreachable func: total'", Dead},
-		{"go.mod names no deadcode", "echo 'go: no such tool' >&2; exit 2", Dead},
+		{"go.mod names no deadcode", `echo "go: no such tool \"$2\"" >&2; exit 2`, Dead},
 		{"unparam finds a parameter", "echo 'order.go:3:12: total - staff is unused'; exit 1", Params},
-		{"go.mod names no unparam", "echo 'go: no such tool' >&2; exit 2", Params},
+		{"go.mod names no unparam", `echo "go: no such tool \"$2\"" >&2; exit 2`, Params},
 	} {
 		fakeGo(t, tc.script)
 		got := failures(tc.check)

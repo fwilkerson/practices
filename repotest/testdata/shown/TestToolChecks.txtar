@@ -6,11 +6,14 @@ order.go:16: the line breaks this rule: a blank line follows a closing brace
 
 Run go tool style . to fix the formatting, the blank lines and the order. Fix a wide line or a long sentence by hand.
 -- go fix would change the code --
-go fix -diff ./...: <nil>
+go fix would change this code:
 -for i := 0; i < 3; i++ {
 +for i := range 3 {
 
 Run go fix ./... to apply the changes.
+-- go fix cannot load the code --
+go fix -diff ./...: exit status 1
+order.go:3:1: expected declaration
 -- a file scores under 10 --
 go tool health's scores differ (-held +got):
   map[string]string(
@@ -23,17 +26,23 @@ order.go:11: Total takes 5 parameters, over 4
 
 Where a score fell, fix the code, or bring the rule to the repository's owner, and never lower it in held. Where a score rose, raise it in held, or drop the row of a file that is not listed here.
 -- go tool health cannot run --
-go tool health .: exit status 2
-go: no such tool health
+go tool health .: exit status 1
+health: order.go:3:1: expected declaration
+-- go.mod names no health --
+go: no such tool "github.com/fwilkerson/practices/cmd/health"
+Run go mod edit -tool=github.com/fwilkerson/practices/cmd/health to add it.
+-- go.mod names no style --
+go: no such tool "github.com/fwilkerson/practices/cmd/style"
+Run go mod edit -tool=github.com/fwilkerson/practices/cmd/style to add it.
 -- deadcode finds a func --
 order.go:3:6: unreachable func: total
 Delete each func, or call it from a test.
 -- go.mod names no deadcode --
-go: no such tool
+go: no such tool "golang.org/x/tools/cmd/deadcode"
 Run go get -tool golang.org/x/tools/cmd/deadcode to add it.
 -- unparam finds a parameter --
 order.go:3:12: total - staff is unused
 Drop each parameter or result, or use it.
 -- go.mod names no unparam --
-go: no such tool
+go: no such tool "mvdan.cc/unparam"
 Run go get -tool mvdan.cc/unparam to add it.

@@ -56,7 +56,8 @@ func packageDoc() (string, error) {
 
 	doc := onOneLine(strings.Join(docs, " "))
 	if doc == "" {
-		return "", errors.New("no Go file in . has a package doc")
+		return "", errors.New("no Go file beside this test has a package doc: write one, or call Facts from the " +
+			"package that has it")
 	}
 
 	return doc, nil
