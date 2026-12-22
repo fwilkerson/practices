@@ -80,7 +80,12 @@ func write(t testing.TB) {
 // Page saves the text a user sees on an HTML page. It ignores CSS, so it also saves text that a style sheet hides.
 func Page(t testing.TB, state, page string) {
 	t.Helper()
-	Text(t, state, visible(page))
+	text, err := visible(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	Text(t, state, text)
 }
 
 func writeFile(path string, body []byte) error {
