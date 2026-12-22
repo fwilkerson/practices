@@ -49,7 +49,7 @@ type function struct {
 
 type listedPackage struct {
 	ImportPath, Dir, Export string
-	GoFiles                 []string
+	GoFiles, CgoFiles       []string
 	DepOnly                 bool
 }
 
@@ -173,7 +173,8 @@ func (p typedPackage) functions() []function {
 				found = append(found, function{p.key(fn), fn.Signature().Params(), decl.Body})
 			}
 
-			if name, lit := namedFuncLit(n); lit != nil {
+			// No call can reach a func that is assigned to _.
+			if name, lit := namedFuncLit(n); lit != nil && name.Name != "_" {
 				obj := cmp.Or(p.info.Defs[name], p.info.Uses[name])
 				params := p.info.Types[lit].Type.(*types.Signature).Params()
 				found = append(found, function{p.key(obj), params, lit.Body})
@@ -447,7 +448,7 @@ func internalLines(fset *token.FileSet, f *ast.File) map[int]bool {
 func loadModule(root string) ([]typedPackage, error) {
 	// -export compiles each package, so the types of an import come from a file and not from its source.
 	cmd := exec.Command("go", "list", "-e", "-export", "-deps",
-		"-json=ImportPath,Dir,Export,GoFiles,DepOnly", "./...")
+		"-json=ImportPath,Dir,Export,GoFiles,CgoFiles,DepOnly", "./...")
 	cmd.Dir = root
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -551,7 +552,7 @@ func typeCheck(fset *token.FileSet, imp types.Importer, p listedPackage) (typedP
 		Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{},
 		Uses: map[*ast.Ident]types.Object{},
 	}}
-	for _, name := range p.GoFiles {
+	for _, name := range slices.Concat(p.GoFiles, p.CgoFiles) {
 		f, err := parser.ParseFile(fset, filepath.Join(p.Dir, name), nil, parser.ParseComments)
 		if err != nil {
 			return typed, err
@@ -561,6 +562,7 @@ func typeCheck(fset *token.FileSet, imp types.Importer, p listedPackage) (typedP
 	}
 
 	var err error
-	typed.types, err = (&types.Config{Importer: imp}).Check(p.ImportPath, fset, typed.files, typed.info)
+	conf := types.Config{Importer: imp, FakeImportC: true}
+	typed.types, err = conf.Check(p.ImportPath, fset, typed.files, typed.info)
 	return typed, err
 }

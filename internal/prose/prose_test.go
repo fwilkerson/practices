@@ -135,6 +135,33 @@ func Run(id int, name string) error {
 	}
 }
 
+// A module may hold a func that no name reaches, and code that calls C. Unshown once failed on each.
+func TestUnshownReadsEachModule(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"a func assigned to the blank name": {
+			"shop.go": "package shop\n\nimport \"errors\"\n\nfunc Run() error {\n\t_ = func() {}\n\treturn errors.New(\"closed today\")\n}\n",
+		},
+		"a func in a file that imports C": {
+			"c.go":    "package shop\n\n// int one(void) { return 1; }\nimport \"C\"\n\nfunc one() int { return int(C.one()) }\n",
+			"shop.go": "package shop\n\nimport \"errors\"\n\nfunc Run() (int, error) { return one(), errors.New(\"closed today\") }\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27\n")
+			for path, src := range files {
+				write(t, root, path, src)
+			}
+
+			got, err := Unshown(root)
+			claim.Must(t, err)
+			if len(got) != 1 || got[0].Text != "closed today" {
+				t.Errorf("Unshown = %v; want the message \"closed today\" alone", got)
+			}
+		})
+	}
+}
+
 func write(t *testing.T, root, path, body string) {
 	t.Helper()
 	path = filepath.Join(root, path)
