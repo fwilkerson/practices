@@ -1,0 +1,1 @@
+../../.kiln/reviewers/critic.md
