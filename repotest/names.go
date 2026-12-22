@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 // nameSpan finds a code span that could be a Go name, such as `Order` or `order.Order.Pay`.
@@ -91,7 +92,9 @@ func readGoNames() (goNames, error) {
 		switch {
 		case err != nil:
 			return err
-		case d.IsDir() && skipsDir(d.Name()):
+		case path == ".":
+			return nil // SkipsDir would take the root for a hidden directory.
+		case d.IsDir() && style.SkipsDir(d.Name()):
 			return filepath.SkipDir
 		case !strings.HasSuffix(path, ".go"):
 			return nil
@@ -113,11 +116,6 @@ func readGoNames() (goNames, error) {
 	})
 
 	return names, err
-}
-
-func skipsDir(name string) bool {
-	isHidden := name != "." && strings.HasPrefix(name, ".")
-	return isHidden || name == "testdata"
 }
 
 // specNames lists the names in one line of a const or var block, or a type with its fields or methods.

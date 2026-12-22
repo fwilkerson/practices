@@ -8,6 +8,25 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
+// TestNamesSkipsDirs plants a type in each directory that go test ./... skips, and a file there that is not Go.
+func TestNamesSkipsDirs(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "README.md", "A `Vendored` and a `Draft`.\n")
+	write(t, root, "vendor/x/x.go", "package x\n\ntype Vendored int\n")
+	write(t, root, "_old/x.go", "package old\n\ntype Draft int\n")
+	write(t, root, "_old/broken.go", "not Go, and never read")
+
+	t.Chdir(root)
+	got := failures(func(t testing.TB) { Names(t, "README.md") })
+	want := []string{
+		"README.md:1: `Vendored` names nothing in this repository. Fix it, or write it in words.",
+		"README.md:1: `Draft` names nothing in this repository. Fix it, or write it in words.",
+	}
+	if diff := claim.Diff(want, got); diff != "" {
+		t.Errorf("Names' problems differ (-want +got):\n%s", diff)
+	}
+}
+
 // TestUnknownNames plants one doc in a scratch repository. Each of its code spans is one that Names allows, but for
 // the two on its last lines.
 func TestUnknownNames(t *testing.T) {
