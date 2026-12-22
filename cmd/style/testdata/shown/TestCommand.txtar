@@ -24,5 +24,6 @@ $ go tool style ordr
 style: lstat ordr: no such file or directory
 -- a list of the flags --
 $ go tool style -h
-Usage of style:
+usage: go tool style [-l] [directory or file ...]
+It fixes your Go files in place, and lists the problems left for you to fix.
   -l	list what is wrong and change nothing

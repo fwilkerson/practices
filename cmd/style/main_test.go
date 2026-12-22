@@ -78,5 +78,5 @@ func run(bin, dir string, args ...string) (string, error) {
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
-	return "$ go tool style " + strings.Join(args, " ") + "\n" + strings.ReplaceAll(string(out), bin, "style"), err
+	return "$ go tool style " + strings.Join(args, " ") + "\n" + string(out), err
 }
