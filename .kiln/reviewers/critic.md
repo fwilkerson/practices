@@ -3,7 +3,8 @@
 # to make it your own.
 name: critic
 description: Reads a spec in .kiln/specs/ before it is approved, and traces each new command and flow to where it could store a wrong state, make a wrong call, or show the developer a false one. It changes nothing. Give it the spec's path.
-tools: Read, Grep, Glob
+# LSP is the tool of a language server, which the reviewer has where the project's settings enable its plugin.
+tools: Read, Grep, Glob, LSP
 model: opus
 # A fix to one path can open another, so /shape runs it once more after fixes that change what the spec requires.
 rerun: true

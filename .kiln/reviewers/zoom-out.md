@@ -3,7 +3,8 @@
 # to make it your own.
 name: zoom-out
 description: Reads a spec in .kiln/specs/ before it is approved. It asks whether the spec needs each piece now, whether the repository already has it, whether what the spec says about today's code is true, and what its plan breaks without naming. It changes nothing. Give it the spec's path.
-tools: Read, Grep, Glob
+# LSP is the tool of a language server, which the reviewer has where the project's settings enable its plugin.
+tools: Read, Grep, Glob, LSP
 model: opus
 # /shape fixes each false claim, never contests one: the developer approves the spec on those sentences.
 uncontested: false claim
