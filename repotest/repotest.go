@@ -70,8 +70,8 @@ func Style(t testing.TB, docs ...string) {
 	}
 
 	if out, err := exec.Command("go", args...).CombinedOutput(); err != nil {
-		t.Errorf("go %s: %v\n%s\nRun go tool style . to fix the formatting and the blank lines. Fix a wide line or "+
-			"a long sentence by hand.", strings.Join(args, " "), err, out)
+		t.Errorf("go %s: %v\n%s\nRun go tool style . to fix the formatting, the blank lines and the order. Fix a "+
+			"wide line or a long sentence by hand.", strings.Join(args, " "), err, out)
 	}
 }
 

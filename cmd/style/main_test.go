@@ -20,11 +20,7 @@ var broken = "package order\n\nimport \"fmt\"\n\n// Total is the " + strings.Rep
 
 // TestCommand runs go tool style as its user does, on a module that holds broken.
 func TestCommand(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "style")
-	out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
-	claim.Must(t, err)
-
-	dir := t.TempDir()
+	bin, dir := build(t), t.TempDir()
 	claim.Must(t, os.MkdirAll(filepath.Join(dir, "order"), 0o755))
 	claim.Must(t, os.WriteFile(filepath.Join(dir, "order", "order.go"), []byte(broken), 0o644))
 	long := "Each order holds " + strings.Repeat("an item and ", 8) + "a total.\n"
@@ -42,10 +38,26 @@ func TestCommand(t *testing.T) {
 		{"a fix of the rules that style fixes", []string{"."}},
 		{"a list of the flags", []string{"-h"}},
 	} {
-		cmd := exec.Command(bin, tc.args...)
-		cmd.Dir = dir
-		out, _ = cmd.CombinedOutput()
-		shown := "$ go tool style " + strings.Join(tc.args, " ") + "\n" + strings.ReplaceAll(string(out), bin, "style")
+		shown, _ := run(bin, dir, tc.args...)
 		capture.Text(t, tc.state, shown)
 	}
+}
+
+// build returns the path of the command, built.
+func build(t *testing.T) string {
+	bin := filepath.Join(t.TempDir(), "style")
+	out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+
+	return bin
+}
+
+// run runs the command at bin in dir, and returns its command line and output as its user sees them.
+func run(bin, dir string, args ...string) (string, error) {
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	return "$ go tool style " + strings.Join(args, " ") + "\n" + strings.ReplaceAll(string(out), bin, "style"), err
 }

@@ -239,11 +239,11 @@ import (
 
 // Add a test here for each rule that the compiler skips, such as which package may import which.
 
-func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
-
 // outside lists the modules that each package may import, by the package's path within this module. A new row is a
 // choice to depend on that module, so a comment above it says why.
 var outside = map[string][]string{}
+
+func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 `
 
 // testSource is testFile, for a root package of the name that fills its verb.
@@ -255,23 +255,23 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
-func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
-func TestModern(t *testing.T) { repotest.Modern(t) }
-func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
-func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
-func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
-func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
-func TestHealth(t *testing.T) { repotest.Health(t, held) }
-func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
-func TestDead(t *testing.T)   { repotest.Dead(t) }
-func TestParams(t *testing.T) { repotest.Params(t) }
-func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
-
 // held is the score of each file under 10. Each stays until its failures are fixed.
 var held = map[string]string{}
 
 // unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
 var unshown = map[string]int{}
+
+func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
+func TestDead(t *testing.T)   { repotest.Dead(t) }
+func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
+func TestHealth(t *testing.T) { repotest.Health(t, held) }
+func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
+func TestModern(t *testing.T) { repotest.Modern(t) }
+func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
+func TestParams(t *testing.T) { repotest.Params(t) }
+func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
+func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
+func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
 `
 
 // notName matches each character that a package name never holds.

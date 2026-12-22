@@ -106,7 +106,7 @@ func TestAtStop(t *testing.T) {
 		"a stop holds back for a rule go tool style fixes": {
 			given: write("order.go", noBlank),
 			in:    stop(false),
-			want:  "go tool style . fixes the formatting and the blank lines:\norder.go:7: the line breaks this rule: a blank line follows",
+			want:  "go tool style . fixes the formatting, the blank lines and the order:\norder.go:7: the line breaks this rule: a blank line follows",
 		},
 		"a stop leaves a generated file alone": {
 			given: write("query.go", generated+noBlank),

@@ -101,9 +101,9 @@ func Generated(src []byte) bool {
 	return err == nil && ast.IsGenerated(f)
 }
 
-// Check returns src with its blank lines and formatting fixed, and every problem it found, including those it fixed.
-// Each Problem's Line counts lines in src, not in the fixed source. Check only uses path to name the file in a parse
-// error.
+// Check returns src with its blank lines, formatting and order fixed, and every problem it found, including those it
+// fixed. Each Problem's Line counts lines in src, not in the fixed source. Check reads no file at path. It takes a path
+// that ends in _test.go for a test file, and names path in a parse error.
 func Check(path string, src []byte) ([]byte, []Problem, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, src, parser.ParseComments)
@@ -127,8 +127,15 @@ func Check(path string, src []byte) ([]byte, []Problem, error) {
 		problems = append(problems, Problem{Line: 1, Msg: notGofmt, Fixed: true})
 	}
 
+	isTest := strings.HasSuffix(path, "_test.go")
+	problems = append(problems, orderProblems(f, line, isTest)...)
+	ordered, err := sortDeclarations(formatted, isTest)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	slices.SortStableFunc(problems, func(p, q Problem) int { return p.Line - q.Line })
-	return formatted, problems, nil
+	return ordered, problems, nil
 }
 
 func fixBlankLines(f *ast.File, line func(token.Pos) int, lines []string) (string, []Problem) {

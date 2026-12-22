@@ -105,8 +105,9 @@ order     15      0     13      0          0        3    86%       10%
 .         15      0     25      0          0        4   166%       10%
 ```
 
-Health and style -l exit 1 when they find something. Style without -l fixes the formatting and the blank lines in
-place, and lists what it left. Each command needs only Go.
+Health and style -l exit 1 when they find something. Style without -l fixes the formatting, the blank lines and
+the order of each file's declarations in place, and lists what it left. `go doc ./cmd/style` states the order. Each
+command needs only Go.
 
 ## Hold the repository to them
 
@@ -121,23 +122,23 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
-func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
-func TestModern(t *testing.T) { repotest.Modern(t) }
-func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
-func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
-func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
-func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
-func TestHealth(t *testing.T) { repotest.Health(t, held) }
-func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
-func TestDead(t *testing.T)   { repotest.Dead(t) }
-func TestParams(t *testing.T) { repotest.Params(t) }
-func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
-
 // held is the score of each file under 10. Each stays until its failures are fixed.
 var held = map[string]string{}
 
 // unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
 var unshown = map[string]int{}
+
+func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
+func TestDead(t *testing.T)   { repotest.Dead(t) }
+func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
+func TestHealth(t *testing.T) { repotest.Health(t, held) }
+func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
+func TestModern(t *testing.T) { repotest.Modern(t) }
+func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
+func TestParams(t *testing.T) { repotest.Params(t) }
+func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
+func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
+func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
 ```
 
 Each failure names its fix:
@@ -145,14 +146,15 @@ Each failure names its fix:
 ```text
 $ go test .
 --- FAIL: TestGuide (0.00s)
-    style_test.go:11: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
---- FAIL: TestLinks (0.00s)
-    style_test.go:14: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+    style_test.go:17: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
 --- FAIL: TestHealth (0.10s)
-    style_test.go:15: go tool health's scores differ (-held +got):
+    style_test.go:18: go tool health's scores differ (-held +got):
           map[string]string{
         + 	"order/order.go": "8",
           }
+...
+--- FAIL: TestLinks (0.00s)
+    style_test.go:19: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 ...
 ```
 
@@ -170,12 +172,12 @@ check, `repotest.Outside`, which fails on an import of a module that the table d
 writes a row for each new dependency, with a reason:
 
 ```go
-func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
-
 var outside = map[string][]string{
 	// The standard library has no WebSocket.
 	"feed": {"github.com/coder/websocket"},
 }
+
+func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 ```
 
 `repotest.Facts` is the one check a package's own test calls. It holds each number the package doc states to the

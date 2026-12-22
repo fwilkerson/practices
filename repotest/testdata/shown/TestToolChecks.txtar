@@ -4,7 +4,7 @@ no-such-*.md matches no file. Fix the path, or drop it from the test.
 go tool style -l .: exit status 1
 order.go:16: the line breaks this rule: a blank line follows a closing brace
 
-Run go tool style . to fix the formatting and the blank lines. Fix a wide line or a long sentence by hand.
+Run go tool style . to fix the formatting, the blank lines and the order. Fix a wide line or a long sentence by hand.
 -- go fix would change the code --
 go fix -diff ./...: <nil>
 -for i := 0; i < 3; i++ {

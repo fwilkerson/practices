@@ -255,8 +255,8 @@ func atStop(project string, checks []string) (string, error) {
 		return "", err
 	}
 
-	return "Fix these before you end your turn. go tool style . fixes the formatting and the blank lines:\n" +
-		report.String(), nil
+	return "Fix these before you end your turn. " +
+		"go tool style . fixes the formatting, the blank lines and the order:\n" + report.String(), nil
 }
 
 // problems writes a line to report for each problem in files, each named relative to project when it sits there. It
