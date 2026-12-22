@@ -14,9 +14,9 @@
 // # Rules
 //
 //   - A file is formatted as gofmt formats it.
-//   - No blank line parts an assignment from an if below it whose condition uses an assigned name, as in err := f()
-//     and then if err != nil. The rule leaves out an if that has an init.
-//   - Any statement that follows a block's closing brace has a blank line above it, but for an if of the rule above.
+//   - No blank line parts an assignment from an if that checks the assigned name, as in err := f() and then
+//     if err != nil. An if that assigns a name of its own, as in if n := len(s); n > 0, is not held to this.
+//   - Any other statement that follows a block's closing brace has a blank line above it.
 //   - A line is at most 120 columns wide, a tab counting as 4. In a composite literal that spans several lines, the
 //     line on which an element starts may be wider, so a table keeps one row on each line.
 //   - A sentence in a comment has at most 25 words. An indented line, such as a list item that gofmt indented, may be
