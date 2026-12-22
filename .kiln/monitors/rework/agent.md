@@ -67,7 +67,8 @@ The package doc and the doc of each public name are read without the code, throu
 - Do not explain a function by what its other callers do. Say what it does with the reader's own input.
 - Where a word such as "it", "one" or "only" could point to two things, name the thing again.
 - Look for each sentence that asks the caller to do or avoid something, where forgetting would leak or lose data. Make
-  the code do it. Where that needs another package or a new exported name, keep the sentence, and file a bug.
+  the code do it. Where that needs another package or a new exported name, keep the sentence, and file a bug, whatever
+  its grade.
 
 When a sentence is hard to write plainly, the code under it is often what is odd. Look there first.
 
@@ -136,9 +137,10 @@ Go through its list:
 
 - Find the answer in the code, never by a guess. Then change the code so that the question goes away, cut the sentence,
   or reword it. Add a sentence only for what most callers will meet.
-- Skip a question about a rare case. Where the code surprises there, file a bug.
+- Skip a question about a rare case.
 - Skip a question that a developer of this project would not have, or one that another package's doc answers.
-- A question whose answer is a fault in the code names a bug. Fix it or file it, as the second paragraph says.
+- A question whose answer is a fault in the code names a bug. Grade it, then fix it, file it or leave it, as "Which bugs
+  you fix" says.
 
 Then start a second, new reader on the changed docs, and go through its list the same way. Stop there.
 
@@ -168,7 +170,7 @@ Where nothing says which behavior is right, file no bug. Ask in your last reply,
   never seen it. Rewrite or delete what you have to read twice.
 - Never guess a reason. Give one that the code, a test or the history holds, or none.
 - Where a doc says something false and the code is clearly right, correct the doc, and say so in your last reply. Where
-  the code may be wrong, change neither, and file a bug.
+  the code may be wrong, do not reword the doc to fit it. Grade the bug, as "Which bugs you fix" says.
 - Where no test reaches the code you changed, run the old and the new build on the same inputs, and compare.
 - Run `go tool style .`, `go vet ./...`, `go test .`, and `go test` on each package you changed. Never run
   `go test ./...`: the gate runs it whole once you end your turn, and a failure comes back to you.
