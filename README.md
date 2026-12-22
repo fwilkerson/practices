@@ -8,7 +8,6 @@ go.mod tool lines     go tool guide        prints guide.md
                       go tool health       scores each file from 10 to 1, by six counted rules
                       go tool style        the rules gofmt leaves out, fixed where it can
                       go tool size         lines of code, test and comment for each directory
-                      go tool agentcheck   the rules an agent's last tool call broke, for a Claude Code hook
                       go tool prose        the pieces of text that the prose agent has yet to judge
 
 go run                cmd/adopt            sets a project up with the rest of this table
@@ -33,7 +32,6 @@ wrote docs/practices.md
 wrote docs/guide.md
 wrote .claude/agents/prose.md
 wrote CLAUDE.md
-wrote .claude/settings.json
 run go test . at the root, and fix what it finds
 ```
 
@@ -41,7 +39,6 @@ It also adds this module to `go.mod`, and one `tool` line for each command:
 
 ```text
 tool (
-	github.com/fwilkerson/practices/cmd/agentcheck
 	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
 	github.com/fwilkerson/practices/cmd/prose
@@ -128,7 +125,6 @@ var held = map[string]string{}
 // unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
 var unshown = map[string]int{}
 
-func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
@@ -265,27 +261,24 @@ Every project gets the same text, down to a comment line that says so. Write you
 `repotest.ProseAgent` fails when the text above the line is behind the version your `go.mod` names. `adopt` brings it
 up to date, and keeps your rules.
 
-## Check an agent's changes
+## Fix style before a commit
 
-Claude Code runs `go tool agentcheck` as a hook, before and after each tool call that can change a file, and when a
-session would stop. After a call, it reports the style rules that the Go files the call changed now break:
+`go tool style` fixes most of what it finds, so let a commit hook run it on the staged files. This `lefthook.yml` is for
+[lefthook](https://lefthook.dev), which adds each fix to the commit:
 
-```text
-order/order.go:10: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
+```yaml
+pre-commit:
+  jobs:
+    - name: style
+      glob: "*.go"
+      exclude: ["**/testdata/**"]
+      run: go tool style {staged_files}
+      stage_fixed: true
 ```
 
-It finds an edit that a shell command made, or one in another worktree of the module, and changes nothing. The
-problems that `go tool style` fixes wait for the stop. An agent that wants to check its fix runs the same command by
-hand. With no hook, `agentcheck` reads no event, and checks the whole module as at a stop.
-
-A project adds its own checks, each run on the changed files:
-
-```go
-func TestAgent(t *testing.T) { repotest.AgentCheck(t, "go tool layout -l") }
-```
-
-`repotest.AgentCheck` fails while `.claude/settings.json` lacks the hook entries, and prints them to paste. `adopt`
-writes them with no check of the project's own.
+The commit fails where a problem is left for a person or an agent to fix, such as a long sentence in a comment. In CI,
+or in any check that throws its copy of the code away, run `go tool style -l`. It changes nothing, and fails on each
+problem.
 
 ## Check a result in a test
 

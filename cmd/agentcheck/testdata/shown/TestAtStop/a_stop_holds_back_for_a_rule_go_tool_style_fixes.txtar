@@ -1,4 +1,0 @@
-TestAtStop/a_stop_holds_back_for_a_rule_go_tool_style_fixes shows each state below. go test writes this file again on each run.
--- the report --
-Fix these before you end your turn. go tool style . fixes the formatting, the blank lines and the order:
-order.go:7: the line breaks this rule: a blank line follows a closing brace

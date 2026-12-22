@@ -17,7 +17,6 @@ require (
 )
 
 tool (
-	github.com/fwilkerson/practices/cmd/agentcheck
 	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
 	github.com/fwilkerson/practices/cmd/prose

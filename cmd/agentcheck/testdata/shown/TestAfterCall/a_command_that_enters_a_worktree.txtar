@@ -1,3 +1,0 @@
-TestAfterCall/a_command_that_enters_a_worktree shows each state below. go test writes this file again on each run.
--- the report --
-/src/wt/order.go:3: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.

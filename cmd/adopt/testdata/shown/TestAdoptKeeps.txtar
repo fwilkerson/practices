@@ -4,7 +4,6 @@ $ go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
 wrote docs/guide.md
 wrote .claude/agents/prose.md
 tell agents in CLAUDE.md to read docs/guide.md before they write Go code
-wrote .claude/settings.json
 no root test calls repotest.ProseAgent: add it as go doc github.com/fwilkerson/practices/repotest shows
 no root test calls repotest.Outside: add it as go doc github.com/fwilkerson/practices/repotest shows
 run go test . at the root, and fix what it finds

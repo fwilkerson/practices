@@ -11,7 +11,6 @@
 //	// outside lists the modules that each package may import.
 //	var outside = map[string][]string{"internal/feed": {"github.com/coder/websocket"}}
 //
-//	func TestAgent(t *testing.T)   { repotest.AgentCheck(t) }
 //	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }
 //	func TestDead(t *testing.T)    { repotest.Dead(t) }
 //	func TestGuide(t *testing.T)   { repotest.Guide(t, "docs/guide.md") }
@@ -35,7 +34,6 @@
 // Some checks rely on a command that go tool runs, so your go.mod needs a tool line for each:
 //
 //	tool (
-//		github.com/fwilkerson/practices/cmd/agentcheck // AgentCheck
 //		github.com/fwilkerson/practices/cmd/health     // Health
 //		github.com/fwilkerson/practices/cmd/style      // Style
 //		golang.org/x/tools/cmd/deadcode                // Dead

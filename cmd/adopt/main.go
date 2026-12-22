@@ -8,19 +8,17 @@
 //	wrote docs/guide.md
 //	wrote .claude/agents/prose.md
 //	wrote CLAUDE.md
-//	wrote .claude/settings.json
 //	run go test . at the root, and fix what it finds
 //
 // It leaves the module with:
 //
-//   - go.mod: this module, and a tool line for each command that repotest, a hook or a developer runs
+//   - go.mod: this module, and a tool line for each command that repotest or a developer runs
 //   - style_test.go: a root test that calls each check of repotest but Outside
 //   - arch_test.go: a root test that calls repotest.Outside, for the project to add its own rules to
 //   - docs/guide.md: the guide, as go tool guide prints it
 //   - docs/practices.md: a start for the project's own rules, which add to the guide
 //   - .claude/agents/prose.md: an agent that judges each kind of text as its reader, then the project's own rules
 //   - CLAUDE.md: a line that tells agents to read the guide, where the module had no such file
-//   - .claude/settings.json: the hook entries that run go tool agentcheck
 //   - README.md: a title alone, since the root test reads the file
 //
 // In prose.md, a comment line ends the agent's text, and the project's rules go below it, under "This project". adopt
@@ -33,12 +31,11 @@
 // It writes a file only where that file is missing or behind, and names each one it wrote. It never changes a
 // README.md, a CLAUDE.md, a docs/practices.md or an arch_test.go. Where a root test calls repotest, adopt writes no
 // root test, and prints each check that no root test calls. Where a CLAUDE.md of the project's own does not name
-// docs/guide.md, adopt asks for a line that does. A hook event that runs agentcheck stays as it is. The other settings
-// stay too, with their keys sorted. go get raises a go line older than this module's, and go mod tidy tidies the rest.
-// In a module that vendors, adopt runs go mod vendor too.
+// docs/guide.md, adopt asks for a line that does. go get raises a go line older than this module's, and go mod tidy
+// tidies the rest. In a module that vendors, adopt runs go mod vendor too.
 //
 // It refuses a directory with no go.mod, and a go.mod that requires another version of this module than adopt's own. It
-// refuses settings or a CLAUDE.md it cannot read, and a style_test.go that calls no repotest. It refuses a
+// refuses a CLAUDE.md it cannot read, and a style_test.go that calls no repotest. It refuses a
 // docs/guide.md that is no copy of the guide, and a prose.md that lacks the last line of the agent's text. A refusal
 // leaves each file as it was. So does a module that go get cannot fetch, or that go mod tidy cannot load.
 package main
@@ -52,7 +49,6 @@ import (
 	"io"
 	"io/fs"
 	"log"
-	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -63,7 +59,6 @@ import (
 	"strings"
 
 	"github.com/fwilkerson/practices"
-	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
 // module is the import path of this module.
@@ -72,7 +67,6 @@ const module = "github.com/fwilkerson/practices"
 // toolPaths are the commands that get a tool line. The last two are other modules', which repotest.Dead and
 // repotest.Params run. go mod tidy takes each at the version this module's go.mod names.
 var toolPaths = []string{
-	module + "/cmd/agentcheck",
 	module + "/cmd/guide",
 	module + "/cmd/health",
 	module + "/cmd/prose",
@@ -124,7 +118,6 @@ var held = map[string]string{}
 // unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
 var unshown = map[string]int{}
 
-func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
 func TestDead(t *testing.T)   { repotest.Dead(t) }
 func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, held) }
@@ -179,9 +172,6 @@ Read [docs/guide.md](docs/guide.md) before you write, change or review Go code h
 judged. It is a copy of the practices module's guide, so never edit it. Then read
 [docs/practices.md](docs/practices.md), which holds this project's own rules and decides where the two differ.
 `
-
-// settingsFile holds the project's hooks for Claude Code.
-const settingsFile = ".claude/settings.json"
 
 // project is the Go module at root. Each file that adopt writes there is named on out. version is the version of this
 // module that adopt was built from, or "" for a build that names none.
@@ -249,11 +239,6 @@ func (p project) adopt() error {
 		return err
 	}
 
-	settings, err := p.settings()
-	if err != nil {
-		return err
-	}
-
 	// The second go mod tidy reads the root test, whose import is new.
 	steps := []func() error{p.requirements, p.rootTests, p.readme, p.rules, p.tidy, p.guide, p.prose}
 	if tested {
@@ -262,10 +247,6 @@ func (p project) adopt() error {
 
 	if instructions != nil {
 		steps = append(steps, instructions)
-	}
-
-	if settings != nil {
-		steps = append(steps, func() error { return p.write(settingsFile, settings) })
 	}
 
 	steps = append(steps, p.uncalled)
@@ -410,25 +391,6 @@ func (p project) prose() error {
 	return p.bring(proseFile, slices.Concat([]byte(practices.ProseAgent), rules))
 }
 
-// readSettings adds to settings each setting that settingsFile holds, and to events the entries of each hook event. A
-// missing file, or a null, adds nothing.
-func (p project) readSettings(settings map[string]json.RawMessage, events map[string][]json.RawMessage) error {
-	raw, err := os.ReadFile(filepath.Join(p.root, settingsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	if err == nil {
-		err = fill(raw, settings)
-	}
-
-	if hooks := settings["hooks"]; err == nil && hooks != nil {
-		err = fill(hooks, events)
-	}
-
-	return err
-}
-
 // readme writes a README.md that holds its title alone, where the root has none.
 func (p project) readme() error {
 	name, err := p.name()
@@ -525,44 +487,6 @@ func (p project) rules() error {
 	}
 
 	return p.start(rulesFile, fmt.Appendf(nil, rulesSource, name))
-}
-
-// settings is settingsFile with an agentcheck entry added for each hook event that runs none. It is nil where each
-// event runs one.
-func (p project) settings() ([]byte, error) {
-	settings := map[string]json.RawMessage{}
-	events := map[string][]json.RawMessage{}
-	if err := p.readSettings(settings, events); err != nil {
-		return nil, fmt.Errorf("%s: %w", settingsFile, err)
-	}
-
-	added := false
-	entries := agenthook.Entries(nil)
-	for _, event := range slices.Sorted(maps.Keys(entries)) {
-		if slices.ContainsFunc(events[event], runsAgentcheck) {
-			continue
-		}
-
-		entry, err := marshal(entries[event])
-		if err != nil {
-			return nil, err
-		}
-
-		events[event] = append(events[event], entry)
-		added = true
-	}
-
-	if !added {
-		return nil, nil
-	}
-
-	hooks, err := marshal(events)
-	if err != nil {
-		return nil, err
-	}
-
-	settings["hooks"] = hooks
-	return marshal(settings)
 }
 
 // start writes body to name, where the project has no such file.
@@ -665,27 +589,6 @@ func (p project) writeInstructions() error {
 
 	return p.write(instructionsFile, fmt.Appendf(nil, instructionsSource, name))
 }
-
-// fill adds to into the keys of the JSON object raw. A null adds none.
-func fill[V any](raw []byte, into map[string]V) error {
-	var held map[string]V
-	err := json.Unmarshal(raw, &held)
-	maps.Copy(into, held)
-	return err
-}
-
-// marshal is v as indented JSON. Unlike json.Marshal, it keeps the && of a command as it is.
-func marshal(v any) ([]byte, error) {
-	var text bytes.Buffer
-	enc := json.NewEncoder(&text)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	err := enc.Encode(v)
-	return text.Bytes(), err
-}
-
-// runsAgentcheck reports whether entry, one of a hook event, runs go tool agentcheck, with any checks.
-func runsAgentcheck(entry json.RawMessage) bool { return bytes.Contains(entry, []byte(agenthook.Run)) }
 
 // version is the version of this module that the running command was built from, or "" for a build that names none.
 func version() string {

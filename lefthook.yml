@@ -1,0 +1,19 @@
+# git runs these checks on each commit to main, once lefthook install has run in the clone. A session that kiln runs
+# commits to a branch of its own, and kiln's gate checks that work.
+pre-commit:
+  piped: true
+  skip:
+    - run: git symbolic-ref --quiet --short HEAD | grep -qvx main
+  jobs:
+    - name: style
+      glob: "*.go"
+      exclude: ["**/testdata/**"]
+      run: go tool style {staged_files}
+      stage_fixed: true
+
+    - name: vet
+      glob: ["*.go", "go.mod", "go.sum"]
+      run: go vet ./...
+
+    - name: test
+      run: go test ./...

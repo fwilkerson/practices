@@ -31,7 +31,7 @@ decided and why.
 
 - Before you end your turn, run `go vet ./...`, and `go test` on each package you changed.
 - Never run `go test ./...`. The gate runs it whole once you end your turn, and a failure comes back to you.
-- Format each Go file with `gofmt`.
+- Run `go tool style .`, which formats each Go file, and fix each problem it prints.
 
 ## How this project runs its app
 

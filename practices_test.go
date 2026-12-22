@@ -13,8 +13,7 @@ import (
 // unshown is the count of messages in each file that no capture holds.
 var unshown = map[string]int{}
 
-func TestAgent(t *testing.T) { repotest.AgentCheck(t) }
-func TestDead(t *testing.T)  { repotest.Dead(t) }
+func TestDead(t *testing.T) { repotest.Dead(t) }
 
 // TestFetch fails on a file that go get refuses, such as one whose name holds a quote. A project then cannot
 // require the release that holds the file.

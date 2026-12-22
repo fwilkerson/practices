@@ -13,7 +13,6 @@ import (
 	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
-	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
 // last is the line that each run ends with.
@@ -25,7 +24,7 @@ func TestAdopt(t *testing.T) {
 	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
 	want := "wrote style_test.go\nwrote arch_test.go\nwrote README.md\nwrote docs/practices.md\n" +
 		"wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
-		"wrote CLAUDE.md\nwrote .claude/settings.json\n" + last
+		"wrote CLAUDE.md\n" + last
 	first := adopt(t, root)
 	if diff := claim.Diff(want, first); diff != "" {
 		t.Errorf("the first run's output differs (-want +got):\n%s", diff)
@@ -66,7 +65,6 @@ func TestAdoptArch(t *testing.T) {
 // TestAdoptKeeps runs adopt on a module that holds some of what it writes, by its owner's choice.
 func TestAdoptKeeps(t *testing.T) {
 	t.Parallel()
-	const own = "cd x && go tool agentcheck -- 'go tool layout'"
 	kept := map[string]string{
 		"CLAUDE.md":         "# Shop\n\nOurs.\n",
 		"README.md":         "# Shop\n\nOurs.\n",
@@ -75,12 +73,8 @@ func TestAdoptKeeps(t *testing.T) {
 			"func TestProse(t *testing.T)  { repotest.ProseAgent(t) }\n", ""),
 	}
 	root := scratch(t, kept)
-	write(t, root, ".claude/settings.json",
-		`{"model": "opus", "hooks": {"Stop": [{"hooks": [{"command": "`+own+`"}]}]}}`)
-
 	want := "wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
 		"tell agents in CLAUDE.md to read docs/guide.md before they write Go code\n" +
-		"wrote .claude/settings.json\n" +
 		"no root test calls repotest.ProseAgent: add it as go doc " + module + "/repotest shows\n" +
 		"no root test calls repotest.Outside: add it as go doc " + module + "/repotest shows\n" +
 		last
@@ -101,11 +95,6 @@ func TestAdoptKeeps(t *testing.T) {
 		}
 	}
 
-	settings := read(t, root, ".claude/settings.json")
-	if !claim.Holds(strings.Contains(settings, `"model": "opus"`), strings.Contains(settings, own),
-		strings.Count(settings, "go tool agentcheck") == 4) {
-		t.Errorf("settings = %s; want the model, the project's own Stop entry, and 3 entries added", settings)
-	}
 }
 
 // TestAdoptProse runs adopt on a prose agent that is behind, which holds a rule of the project's own.
@@ -144,10 +133,6 @@ func TestAdoptRefuses(t *testing.T) {
 		"a guide of the project's own": {
 			files: map[string]string{"go.mod": "module shop\n", "docs/guide.md": "# User guide\n"},
 			want:  "docs/guide.md is the project's own",
-		},
-		"settings that are no JSON": {
-			files: map[string]string{"go.mod": "module shop\n", ".claude/settings.json": "{"},
-			want:  ".claude/settings.json: ",
 		},
 		"a prose agent of the project's own": {
 			files: map[string]string{"go.mod": "module shop\n", proseFile: "# Prose\n"},
@@ -256,19 +241,6 @@ func TestPackageName(t *testing.T) {
 
 		if got != want {
 			t.Errorf("packageName of %s = %s, want %s", mod, got, want)
-		}
-	}
-}
-
-// TestSettings reads a .claude/settings.json that holds no hook, in each form JSON gives it.
-func TestSettings(t *testing.T) {
-	t.Parallel()
-	for _, held := range []string{"null", "{}", `{"hooks": null}`, `{"hooks": {"Stop": null}}`} {
-		root := t.TempDir()
-		write(t, root, settingsFile, held)
-		text, err := project{root: root}.settings()
-		if got := strings.Count(string(text), agenthook.Run); err != nil || got != 4 {
-			t.Errorf("settings of %s = %s, %v; want 4 entries", held, text, err)
 		}
 	}
 }
