@@ -99,3 +99,20 @@ This is a suggestion. Look for something simpler first.
 3. Show Frank the package before and after, and take his reaction as the result.
 4. When he likes it, write down the shortest rule that gets a fresh agent to the same place. Try it on a second package.
 5. Only then decide whether an agent needs to judge comments at all, or whether the rule is enough.
+
+## What Frank said about capture
+
+Package `capture` was the first one reworked. These are his reactions, as evidence for a rule. They are not yet a rule.
+
+| What he read                                           | What was wrong                                               | What replaced it                                             |
+|--------------------------------------------------------|--------------------------------------------------------------|--------------------------------------------------------------|
+| "its states replace the ones in its capture"           | Two possessives with different owners, and a word we made up | "Text and Page write the file ..., over any earlier version" |
+| "A failed test may have stopped before it showed ..."  | It raised a doubt about a line that was clear without it     | Nothing                                                      |
+| "Rename a finished file into place"                    | "Place" is nowhere on the page                               | "Write a temporary file, then move it to path"               |
+| "A new modification time would make go test rerun ..." | The reason, with no word on what the check does              | "Don't rewrite an unchanged file: when ..."                  |
+| "a value in one of groups 2 to 4"                      | It explained the regular expression, not what it finds       | "one attribute of an HTML tag, such as hidden"               |
+| "Replace an id ... before you pass the text"           | "Pass" has two meanings, and the purpose was missing         | "An id or a time would change the file on every run."        |
+
+He liked the comment on `inputLabel`: he read it in one pass, and it was clear what the func does.
+
+A reader should know a package from its name, its public funcs and perhaps its doc, and rarely open the code.

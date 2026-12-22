@@ -20,8 +20,8 @@
 //	$ shop refund 42
 //	shop: no order 42. Run shop orders to list them.
 //
-// Check the file in, and each diff shows how the text changed. Replace an id, a time or anything else that varies
-// between runs before you pass the text.
+// Check the file in, and each diff shows how the text changed. An id or a time would change the file on every run.
+// Swap each for a fixed value before you call Text or Page.
 package capture
 
 import (
@@ -89,7 +89,7 @@ func Page(t testing.TB, state, page string) {
 }
 
 func writeFile(path string, body []byte) error {
-	// Don't rewrite an unchanged file: go test reruns a package's tests when a file they read has a new timestamp.
+	// Don't rewrite an unchanged file: when a file's timestamp changes, go test reruns the tests that read it.
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, body) {
 		return nil
 	}
@@ -98,7 +98,7 @@ func writeFile(path string, body []byte) error {
 		return err
 	}
 
-	// Write a temporary file, then rename it to path, so a test that reads path never sees half a file.
+	// Write a temporary file, then move it to path, so a test that reads path never sees half a file.
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".capture-*")
 	if err != nil {
 		return err
