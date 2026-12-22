@@ -45,7 +45,7 @@ import (
 //	  	Version: 4,
 //	  }
 //
-// Diff also compares unexported fields. A [uuid.UUID] prints as its string.
+// Diff also compares unexported fields. A [uuid.UUID] appears as text, not as 16 bytes.
 //
 // An Equal method does not make two values equal to Diff. For example, [time.Time.Equal] ignores the location, but Diff
 // reports noon in UTC and the same instant in New York as different.
@@ -67,7 +67,7 @@ func Diff[T any](want, got T) string {
 // Holds reports whether every condition is true, so a test can check several fields of a reply in one if statement.
 //
 // Go evaluates every condition before it calls Holds, so one condition cannot guard another. When items is empty,
-// Holds(len(items) > 0, items[0] == "a") panics. Write such a check with && instead.
+// Holds(len(items) > 0, items[0] == "a") panics. Use && there instead.
 func Holds(conditions ...bool) bool {
 	return !slices.Contains(conditions, false)
 }

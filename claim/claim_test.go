@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/fwilkerson/practices/claim"
 )
@@ -17,6 +18,18 @@ type square struct{}
 func TestDiffReportsTwoTypesThatEqualAccepts(t *testing.T) {
 	if diff := claim.Diff([]shape{circle{}}, []shape{square{}}); diff == "" {
 		t.Error(`Diff of a circle and a square = ""; want a difference`)
+	}
+}
+
+// With a Comparer in place of the Transformer, go-cmp prints the bytes of a UUID that is in an any.
+func TestDiffShowsUUIDAsText(t *testing.T) {
+	const wantID, gotID = "47506559-8d0b-4c5e-9f0a-3b1f6b1f0001", "47506559-8d0b-4c5e-9f0a-3b1f6b1f0002"
+	want := map[string]any{"id": uuid.MustParse(wantID)}
+	got := map[string]any{"id": uuid.MustParse(gotID)}
+
+	diff := claim.Diff(want, got)
+	if !claim.Holds(strings.Contains(diff, wantID), strings.Contains(diff, gotID)) {
+		t.Errorf("Diff = %s; want both UUIDs as text", diff)
 	}
 }
 
