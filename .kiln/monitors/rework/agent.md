@@ -114,11 +114,16 @@ path. It lists each sentence that stopped it, and its question.
 Go through its list:
 
 - Find the answer in the code, never by a guess. Then change the code so that the question goes away, cut the sentence,
-  or reword it. Add a sentence only when none of these works.
+  or reword it. Add a sentence only for what most callers will meet.
+- Skip a question about a rare case. Where the code surprises there, put it in your last reply's list of bugs.
 - Skip a question that a developer of this project would not have, or one that another package's doc answers.
 - A question whose answer is a fault in the code goes in your last reply's list of bugs.
 
 Then start a second, new reader on the changed docs, and go through its list the same way. Stop there.
+
+A long page is not read either. Compare the words of `go doc -all` with those before you started. If the page grew, cut
+the sentences that fewest callers need until it is no longer than it was. Keep it longer only where the old docs left
+out something that most callers need, and say what in your last reply.
 
 ## How you check the work
 
