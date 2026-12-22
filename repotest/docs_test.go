@@ -111,3 +111,16 @@ func TestHeavyContext(t *testing.T) {
 
 	capture.Text(t, "a file that imports another, and a file over its limit", strings.Join(got, "\n"))
 }
+
+// TestLinkInCode holds that Links skips a link in a code span, and still checks each link beside or around one.
+func TestLinkInCode(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write(t, ".", "a.md", "`[x](a)`, ``[x](b)`` and `` ` [x](c) ``\n```[x](d)```\n`x` [x](e.md) `x`\n[`x`](f.md)\n")
+	want := []string{
+		"a.md:3: the link to e.md names no file. Fix the path, or drop the link.",
+		"a.md:4: the link to f.md names no file. Fix the path, or drop the link.",
+	}
+	if diff := claim.Diff(want, failures(func(t testing.TB) { Links(t, "a.md") })); diff != "" {
+		t.Errorf("Links' problems differ (-want +got):\n%s", diff)
+	}
+}

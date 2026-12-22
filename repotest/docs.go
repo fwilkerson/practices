@@ -20,7 +20,8 @@ var linkTarget = regexp.MustCompile(`\]\(([^)\s]+)`)
 // fileImport finds the @ of "Read @docs/guide.md", and none in dev@example.com.
 var fileImport = regexp.MustCompile("(^|\\s)@[~./\\w]")
 
-var codeSpan = regexp.MustCompile("`[^`]*`")
+// codeSpan finds a code span within one line, such as `x`, “x“ or ```x```.
+var codeSpan = regexp.MustCompile("```.+?```|``.+?``|`[^`]*`")
 
 type doc struct{ path, text string }
 
@@ -52,13 +53,13 @@ func Context(t testing.TB, limits map[string]int) {
 // Links fails t for each link in your Markdown files that points to a missing file. Each of docs is a path or a glob,
 // such as "README.md" or ".claude/agents/*.md", and must match a file.
 //
-// A link to /docs/guide.md points to docs/guide.md at the root of the repository. Links skips a URL and a link in a
-// fenced code block. In a link to guide.md#rules, it checks the file and not the heading.
+// A link to /docs/guide.md points to docs/guide.md at the root of the repository. Links skips a URL, and a link in a
+// code span or a fenced code block. In a link to guide.md#rules, it checks the file and not the heading.
 func Links(t testing.TB, docs ...string) {
 	t.Helper()
 	for _, d := range readDocs(t, docs) {
 		for n, line := range unfenced(d.text) {
-			for _, m := range linkTarget.FindAllStringSubmatch(line, -1) {
+			for _, m := range linkTarget.FindAllStringSubmatch(codeSpan.ReplaceAllString(line, ""), -1) {
 				if isBroken(d.path, m[1]) {
 					t.Errorf("%s:%d: the link to %s names no file. Fix the path, or drop the link.", d.path, n, m[1])
 				}
