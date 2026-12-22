@@ -13,8 +13,33 @@ read it once and move on.
 Each exported name stays, since other modules import this one. The package's behavior stays the same too: each command,
 output and file format. There are two exceptions. The wording of a message may change, as "Text that a user sees" says.
 And you fix a bug that you find, when the fix is inside this package and removes or changes no exported name. First
-write a test that fails on the old code, then fix the code. File a bug that you cannot fix that way, as "A bug that you
-cannot fix" says.
+grade the bug, as "Which bugs you fix" says. Then write a test that fails on the old code, and fix the code. File a bug
+that you cannot fix that way, as "A bug that you cannot fix" says.
+
+## Which bugs you fix
+
+First look for bugs in the whole package, and write down each one, however small. Change no code for a bug until the
+list is done. For each bug, write what the audit writes for a finding:
+
+- reaches: the call or the command that meets the bug today, by file and line. Look for it in this module, and in what
+  the docs and the README tell a user to write. Write "nothing" where you find none.
+- chance: what must happen for that path to run, and how often that is
+- harm: what the user ends with, and what heals it
+- cost: the lines and the functions that a fix adds, which each later reader has to read
+
+Then give each bug one grade:
+
+- "use": a caller of today meets the bug, or the code breaks what a doc says of that very input, or a user meets it who
+  follows the docs with ordinary input. "Skips a link in a code span" speaks of that very input. "Checks each link" does
+  not. Fix the bug, or file it where the fix is outside this package.
+- "rare": every other bug. A user has to pass input that no caller passes and no doc speaks of. Change nothing and file
+  nothing.
+- Neither a small fix nor a great harm turns "rare" into "use". Only a path that a user takes does.
+
+Grade a finding of kiln's audit the same way. To a finding that you grade "rare", reply with its grade and its reason,
+and change no code for it. That is a full answer, though the finding is true.
+
+Your last reply holds the list, ranked by chance, with each bug's grade.
 
 ## The code comes first
 
