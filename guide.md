@@ -125,8 +125,7 @@ each limit.
   sample cannot show. Go's `context` package is the model.
 - Give each package that others use a runnable Example, which `go test` checks against its Output. One Example
   of the whole module teaches its pattern faster than prose.
-- Put each fact a user could learn only from the source in the package doc: a limit, a timeout, a retry interval, a
-  name-length cap.
+- After the sample, a package doc says only what would surprise a caller.
 - Keep rules about how packages compose in the project's `docs/practices.md`, not in any one package doc.
 - Prose that repeats an example gets cut.
 - State each fact in one place. Cut a sentence that another doc states, or that a check enforces with the fix.
@@ -154,10 +153,18 @@ Change the README in the same commit as the code it describes. A stale doc is a 
 
 ### Comments
 
-- Say what the thing is for, in one or two short, plain sentences, as you would tell a colleague who has the code open.
-  Leave out what the code shows.
-- A func's doc also says what the caller gets back, and when, where the signature leaves that open.
-- Say what the code does now. Leave what it was, and why it changed, to the commit message.
+- Give every package and every public name a doc. Comment private code only where it would make a reader ask "why?",
+  and answer that.
+- Before you explain code, try to remove the need: a better name, a package from Go's library or `golang.org/x`, or
+  less code.
+- Open a doc with what the code does for its caller, then say why. For code that guards against a problem, say when
+  the problem happens.
+- Write as you would tell a colleague. Leave no "it", "its" or made-up term for the reader to work out, and nothing
+  that every Go developer knows.
+- Show an example where it says more than a sentence, such as "a && b && c costs 1".
+- Never guess a reason. Give one that the code, a test or the history holds, or none.
+- Where the code and its doc disagree, report it. Do not reword the doc to fit a bug.
+- In a public doc, put each other exported name in brackets, such as [Walk]. Go's doc tools turn it into a link.
 
 ## Tests
 
