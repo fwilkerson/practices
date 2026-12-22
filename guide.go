@@ -1,5 +1,4 @@
-// Package practices holds [Guide], the text of Writing and Judging a Go API. It is the rules a project's Go code is
-// written and judged by.
+// Package practices holds [Guide], the Markdown text of a guide to writing and judging Go code.
 //
 // To read the guide, run go tool guide. To copy it into a project, with tests that hold the code to it, run adopt.
 // Neither needs an import:
