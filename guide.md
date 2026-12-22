@@ -105,7 +105,8 @@ each limit.
 - Learn from a vendor's score, then check what it sees. One scored files clean whose worst functions it never
   parsed. It skipped each function that takes a func parameter, and each method on a type with two type parameters.
 - Probe a scoring tool with a function you know is bad.
-- Where a score and a rule disagree, write the rule's reason beside it, and follow the rule.
+- Where a score and a rule disagree, follow the rule, and write the rule's reason beside the score. Take a fall in the
+  score to the repository's owner, and do not lower the held score yourself.
 - A named boolean or a `case` list can clear a finding and leave the logic as complex. That games the score.
 - Undo a step that raises the score but reads worse.
 - Expect a score to cost lines in code that repeats little.
@@ -121,8 +122,8 @@ each limit.
 
 ## Docs are the contract
 
-- A package doc shows before it explains. Open with a short code sample or a `text` diagram, then add only the rules the
-  sample cannot show. Go's `context` package is the model.
+- A package doc shows before it explains. After its first sentence, give a short code sample or a `text` diagram. Then
+  add only the rules the sample cannot show. Go's `context` package is the model.
 - Give each package that others use a runnable Example, which `go test` checks against its Output. One Example
   of the whole module teaches its pattern faster than prose.
 - After the sample, a package doc says only what would surprise a caller.
@@ -215,8 +216,9 @@ Score both designs on five weighted measures:
 - Where the two converge, keep that. Where they split, a fresh judge scores both without your lean.
 - Record the rejected design, and the fact that decided, under the design's Alternatives Considered or in the
   commit message.
-- When your lean matches the human's, have a blind agent weigh the options first. Give it the facts, not whose option
-  is whose. Hiding whose idea it is reduces sycophancy, while instructions alone do not.
+- When your lean matches the human's on a choice that is hard to undo, have a blind agent weigh the options first.
+  Give it the facts, not whose option is whose. Hiding whose idea it is reduces sycophancy, while instructions alone
+  do not.
 - Run a fresh audit agent after a change that adds a package or changes what one promises. Run one too after a move
   of the code or tests that hold a promise. It reads whole packages, and reports where code breaks a promise. Bring
   each finding to the human, and prefer a design that makes it impossible over a patch.
