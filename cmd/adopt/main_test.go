@@ -97,6 +97,22 @@ func TestAdoptKeeps(t *testing.T) {
 
 }
 
+// TestAdoptNames adopts a module whose own root test declares names that adopt's root tests use. The root tests must
+// then compile and pass, and call each check.
+func TestAdoptNames(t *testing.T) {
+	t.Parallel()
+	root := scratch(t, map[string]string{
+		"main.go": "package main\n\nfunc main() {}\n",
+		"own_test.go": "package main_test\n\nimport \"testing\"\n\nconst held, TestLinks2 = 1, 2\n\n" +
+			"func TestLinks(t *testing.T) { t.Log(held, TestLinks2) }\n\nfunc TestOutside(t *testing.T) { t.Log() }\n",
+	})
+	if out := adopt(t, root); strings.Contains(out, "no root test calls") {
+		t.Errorf("adopt said:\n%s\nwant a root test for each check", out)
+	}
+
+	passes(t, root)
+}
+
 // TestAdoptProse runs adopt on a prose agent that is behind, which holds a rule of the project's own.
 func TestAdoptProse(t *testing.T) {
 	t.Parallel()

@@ -24,6 +24,9 @@
 // In prose.md, a comment line ends the agent's text, and the project's rules go below it, under "This project". adopt
 // writes over what is above that line, and keeps what is below.
 //
+// Where a root test of the project's own declares a name that a new root test needs, such as TestLinks, the new one is
+// TestLinks2.
+//
 // After an upgrade of this module, run the adopt of the version that go.mod names:
 //
 //	$ go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
@@ -48,6 +51,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/build"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -481,11 +485,26 @@ func (p project) rootTests() error {
 		return err
 	}
 
-	if err := p.write(testFile, fmt.Appendf(nil, testSource, pkg)); err != nil {
+	files, err := p.testFiles()
+	if err != nil {
 		return err
 	}
 
-	return p.start(archFile, fmt.Appendf(nil, archSource, pkg))
+	style, err := unclashed(fmt.Appendf(nil, testSource, pkg), files)
+	if err != nil {
+		return err
+	}
+
+	arch, err := unclashed(fmt.Appendf(nil, archSource, pkg), files)
+	if err != nil {
+		return err
+	}
+
+	if err := p.write(testFile, style); err != nil {
+		return err
+	}
+
+	return p.start(archFile, arch)
 }
 
 // rules writes a rulesFile with no rule in it, where the project has none.
@@ -627,6 +646,61 @@ func (p project) writeInstructions() error {
 	}
 
 	return p.write(instructionsFile, fmt.Appendf(nil, instructionsSource, name))
+}
+
+// declared returns the names that f declares at its top level, without its methods.
+func declared(f *ast.File) []string {
+	var names []string
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+			names = append(names, fn.Name.Name)
+		}
+
+		block, _ := decl.(*ast.GenDecl)
+		if block == nil {
+			continue
+		}
+
+		for _, spec := range block.Specs {
+			switch s := spec.(type) {
+			case *ast.TypeSpec:
+				names = append(names, s.Name.Name)
+			case *ast.ValueSpec:
+				for _, n := range s.Names {
+					names = append(names, n.Name)
+				}
+			}
+		}
+	}
+
+	return names
+}
+
+// unclashed returns src, a root test, with a 2 after each of its names that a file of its package in files declares.
+func unclashed(src []byte, files map[string]*ast.File) ([]byte, error) {
+	own, err := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+
+	var taken []string
+	for _, f := range files {
+		if f.Name.Name == own.Name.Name {
+			taken = append(taken, declared(f)...)
+		}
+	}
+
+	for _, name := range declared(own) {
+		free := name
+		for slices.Contains(taken, free) {
+			free += "2"
+		}
+
+		src = regexp.MustCompile(`\b`+name+`\b`).ReplaceAll(src, []byte(free))
+	}
+
+	// A longer name moves the columns that gofmt lines up.
+	return format.Source(src)
 }
 
 // version is the version of this module that the running command was built from, or "" for a build that names none.
