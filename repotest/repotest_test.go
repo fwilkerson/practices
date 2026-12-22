@@ -16,6 +16,10 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
+// shownTest is the root test of a module that calls Shown.
+const shownTest = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"" + practicesModule + "/repotest\"\n)\n\n" +
+	"func TestShown(t *testing.T) { repotest.Shown(t, nil) }\n"
+
 // recorder is a testing.TB that keeps each failure, for a test of what a check reports.
 type recorder struct {
 	testing.TB
@@ -39,15 +43,7 @@ func TestBrokenModule(t *testing.T) {
 // TestCachedPass runs a module's root test before and after an edit that go tool health would find. go test must not
 // answer the second run from its cache.
 func TestCachedPass(t *testing.T) {
-	practices, err := filepath.Abs("..")
-	claim.Must(t, err)
-	sum, err := os.ReadFile("../go.sum")
-	claim.Must(t, err)
-	root := t.TempDir()
-	write(t, root, "go.sum", string(sum))
-	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27.2\n\n"+
-		"require "+practicesModule+" v0.0.0\n\nreplace "+practicesModule+" => "+practices+"\n\n"+
-		"tool "+practicesModule+"/cmd/health\n")
+	root := newModule(t)
 	write(t, root, "style_test.go", "package shop\n\nimport (\n\t\"testing\"\n\n"+
 		"\t\""+practicesModule+"/repotest\"\n)\n\n"+
 		"func TestHealth(t *testing.T) { repotest.Health(t, nil) }\n")
@@ -60,7 +56,7 @@ func TestCachedPass(t *testing.T) {
 
 	goTest := func() (string, error) {
 		cmd := exec.Command("go", "test", ".")
-		cmd.Dir, cmd.Env = root, append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+		cmd.Dir = root
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -150,6 +146,113 @@ func TestScores(t *testing.T) {
 	}
 }
 
+// TestShownGoneSubtest runs Shown on a module that holds the capture of a subtest that is gone. The module's own
+// go test wrote the other captures. A run of one subtest then keeps each capture.
+func TestShownGoneSubtest(t *testing.T) {
+	t.Chdir(newModule(t))
+	write(t, ".", "order/order_test.go", `package order
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/fwilkerson/practices/capture"
+)
+
+func TestCart(t *testing.T) {
+	for _, tc := range []struct{ name string }{{"an empty cart"}, {"a user's cart"}} {
+		t.Run(tc.name, func(t *testing.T) { capture.Text(t, "a state", "Hi") })
+	}
+
+	t.Run("pickup", func(t *testing.T) {
+		t.Run("a late order", func(t *testing.T) { capture.Text(t, "a state", "Hi") })
+	})
+}
+
+func TestCount(t *testing.T) {
+	for n := range 2 {
+		t.Run(fmt.Sprintf("%d items", n), func(t *testing.T) { capture.Text(t, "a state", "Hi") })
+	}
+}
+`)
+	goTest := func(pattern string) {
+		t.Helper()
+		if out, err := exec.Command("go", "test", "-run", pattern, "./order").CombinedOutput(); err != nil {
+			t.Fatalf("go test -run %s ./order: %v\n%s", pattern, err, out)
+		}
+	}
+
+	goTest(".")
+	live := captures(t)
+	const gone = "order/testdata/shown/TestCart/gone.txtar"
+	write(t, ".", gone, "TestCart/gone shows each state below.\n-- a state --\nHi\n")
+	all := captures(t)
+	goTest("TestCart/an_empty_cart")
+	if diff := claim.Diff(all, captures(t)); diff != "" {
+		t.Errorf("a run of one subtest changed the captures (-before +after):\n%s", diff)
+	}
+
+	got := strings.Join(failures(func(t testing.TB) { Shown(t, nil) }), "\n")
+	if !strings.Contains(got, gone) {
+		t.Errorf("Shown reported %q, want it to name %s", got, gone)
+	}
+
+	for path := range live {
+		if strings.Contains(got, path) {
+			t.Errorf("Shown reported %q, want nothing on %s, whose test runs", got, path)
+		}
+	}
+
+	capture.Text(t, "the capture of a subtest that is gone", got)
+}
+
+// TestShownKeepsFlags holds that Shown finds a gone subtest of a test that only a flag of go test builds.
+func TestShownKeepsFlags(t *testing.T) {
+	t.Chdir(newModule(t))
+	write(t, ".", "style_test.go", shownTest)
+	write(t, ".", "order/tag_test.go", "//go:build integration\n\npackage order\n\nimport \"testing\"\n\n"+
+		"func TestTag(t *testing.T) { t.Run(\"live\", func(t *testing.T) {}) }\n")
+	const gone = "order/testdata/shown/TestTag/gone.txtar"
+	write(t, ".", gone, "TestTag/gone shows each state below.\n-- a state --\nHi\n")
+	out, err := exec.Command("go", "test", "-count=1", "-tags", "integration", ".").CombinedOutput()
+	if !claim.Holds(err != nil, strings.Contains(string(out), gone)) {
+		t.Errorf("go test -tags integration . = %v\n%s\nwant a failure that names %s", err, out, gone)
+	}
+}
+
+// TestShownLeftOutSubtest holds that a subtest left out on this system is not reported with no word of t.Skip, which
+// keeps its capture.
+func TestShownLeftOutSubtest(t *testing.T) {
+	t.Chdir(newModule(t))
+	write(t, ".", "order/os_test.go", `package order
+
+import (
+	"runtime"
+	"testing"
+)
+
+func TestOS(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		if goos != runtime.GOOS {
+			continue
+		}
+
+		t.Run(goos, func(t *testing.T) {})
+	}
+}
+`)
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		write(t, ".", "order/testdata/shown/TestOS/"+goos+".txtar",
+			"TestOS/"+goos+" shows each state below.\n-- a state --\nHi\n")
+	}
+
+	for _, got := range failures(func(t testing.TB) { Shown(t, nil) }) {
+		if !strings.Contains(got, "t.Skip") {
+			t.Errorf("Shown reported %q, want it to name t.Skip", got)
+		}
+	}
+}
+
 // TestShownReports runs Shown on a module that holds a message no capture holds, and a capture whose test is gone.
 func TestShownReports(t *testing.T) {
 	root := t.TempDir()
@@ -165,6 +268,53 @@ func TestShownReports(t *testing.T) {
 	}
 
 	capture.Text(t, "a stale capture, and a message no capture holds", strings.Join(got, "\n"))
+}
+
+// TestShownRunsNoTest holds that Shown starts no second run of a test. go test ./... runs the test at the same time,
+// and the two could clash over a port or a file.
+func TestShownRunsNoTest(t *testing.T) {
+	t.Chdir(newModule(t))
+	write(t, ".", "style_test.go", shownTest)
+	write(t, ".", "order/order_test.go", `package order
+
+import (
+	"os"
+	"testing"
+
+	"github.com/fwilkerson/practices/capture"
+)
+
+func TestPort(t *testing.T) {
+	f, err := os.OpenFile("runs", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer f.Close()
+	if _, err := f.WriteString("run\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("a case", func(t *testing.T) { capture.Text(t, "a state", "Hi") })
+}
+`)
+	// The first run writes the capture, so that Shown has one to judge in the second.
+	out, err := exec.Command("go", "test", "-count=1", "./order").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go test ./order: %v\n%s", err, out)
+	}
+
+	claim.Must(t, os.Remove("order/runs"))
+	out, err = exec.Command("go", "test", "-count=1", "./...").CombinedOutput()
+	if err != nil {
+		t.Errorf("go test ./...: %v\n%s", err, out)
+	}
+
+	runs, err := os.ReadFile("order/runs")
+	claim.Must(t, err)
+	if string(runs) != "run\n" {
+		t.Errorf("go test ./... ran TestPort %d times, want once", strings.Count(string(runs), "run\n"))
+	}
 }
 
 // TestShownZero holds that a held count of 0 passes, since the file then has no message that a capture lacks.
@@ -232,6 +382,23 @@ func (r *recorder) Fatalf(format string, args ...any) { r.Fatal(fmt.Sprintf(form
 
 func (*recorder) Helper() {}
 
+// captures returns the content of each capture of the package order, by path.
+func captures(t *testing.T) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	claim.Must(t, filepath.WalkDir("order/testdata/shown", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+
+		body, err := os.ReadFile(path)
+		got[filepath.ToSlash(path)] = string(body)
+		return err
+	}))
+
+	return got
+}
+
 // failures returns what check reports. It runs check in a goroutine of its own, which Fatal ends.
 func failures(check func(testing.TB)) []string {
 	var r recorder
@@ -248,6 +415,23 @@ func fakeGo(t *testing.T, script string) {
 	write(t, bin, "go", "#!/bin/sh\n"+script+"\n")
 	claim.Must(t, os.Chmod(filepath.Join(bin, "go"), 0o755))
 	t.Setenv("PATH", bin)
+}
+
+// newModule returns the directory of a new module that requires this one. Until t ends, the go command can run there.
+func newModule(t *testing.T) string {
+	t.Helper()
+	practices, err := filepath.Abs("..")
+	claim.Must(t, err)
+	sum, err := os.ReadFile("../go.sum")
+	claim.Must(t, err)
+	root := t.TempDir()
+	write(t, root, "go.sum", string(sum))
+	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27.2\n\n"+
+		"require "+practicesModule+" v0.0.0\n\nreplace "+practicesModule+" => "+practices+"\n\n"+
+		"tool "+practicesModule+"/cmd/health\n")
+	t.Setenv("GOFLAGS", "-mod=mod")
+	t.Setenv("GOWORK", "off")
+	return root
 }
 
 // write writes body to the file at path under root, and makes the directories above it.

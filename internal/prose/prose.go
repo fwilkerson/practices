@@ -16,8 +16,8 @@
 //	shop: no order 42. Run shop orders to list them.
 //
 // Package capture writes the file, with the path from [CaptureFile] and the content from [Capture]. [Captures] lists
-// the captures of a module, and [Stale] lists those whose test is gone. [Unshown] lists the messages in the code that
-// no capture shows.
+// the captures of a module, and [Stale] lists those whose test or subtest is gone. [Unshown] lists the messages in
+// the code that no capture shows.
 package prose
 
 import "iter"

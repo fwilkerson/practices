@@ -106,8 +106,12 @@ func Captures(root string) ([]string, error) {
 	return captures, err
 }
 
-// Stale returns those paths of [Captures] whose test you renamed or deleted. Stale misses a subtest that is gone.
-// Delete that capture yourself, or [Unshown] still counts its messages as shown.
+// Stale returns those paths of [Captures] whose test or subtest you renamed or deleted.
+//
+// Stale runs no test. A subtest counts as gone when no string in the Go files of its package gives its name. So a
+// subtest that a build tag or an if leaves out is not gone. The "%d items" of a call of fmt.Sprintf gives the name
+// "2 items". Stale keeps each capture of a test whose t.Run takes a name from elsewhere, such as from os.ReadDir. A
+// deleted subtest is missed while another string of the package still gives its name.
 func Stale(root string) ([]string, error) {
 	captures, err := Captures(root)
 	if err != nil {
@@ -115,16 +119,25 @@ func Stale(root string) ([]string, error) {
 	}
 
 	var stale []string
+	packages := packageSubtests{}
 	for _, path := range captures {
 		// TestCart in the directory shop wrote shop/testdata/shown/TestCart/an_empty_cart.txtar.
 		dir, name, _ := strings.Cut(filepath.ToSlash(path), captureDir)
-		test, _, _ := strings.Cut(strings.TrimSuffix(name, captureExt), "/")
-		declared, err := declaresTest(filepath.FromSlash(dir), test)
+		dir = filepath.FromSlash(dir)
+		test, subtest, isSubtest := strings.Cut(strings.TrimSuffix(name, captureExt), "/")
+		exists, err := declaresTest(dir, test)
 		if err != nil {
 			return nil, err
 		}
 
-		if !declared {
+		if exists && isSubtest {
+			exists, err = packages.mayHave(dir, test, subtest)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		if !exists {
 			stale = append(stale, path)
 		}
 	}

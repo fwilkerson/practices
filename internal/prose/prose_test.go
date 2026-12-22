@@ -29,7 +29,7 @@ func TestCaptures(t *testing.T) {
 func TestStale(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "shop_test.go", "package shop\n\nfunc TestRun(t *testing.T) {}\n")
-	for _, name := range []string{"TestRun", "TestRun/a_case", "TestGone"} {
+	for _, name := range []string{"TestRun", "TestGone"} {
 		write(t, root, "testdata/shown/"+name+".txtar", "x\n")
 	}
 
@@ -37,6 +37,17 @@ func TestStale(t *testing.T) {
 	claim.Must(t, err)
 	if want := filepath.Join(root, "testdata/shown/TestGone.txtar"); len(stale) != 1 || stale[0] != want {
 		t.Errorf("Stale = %q, want %q", stale, want)
+	}
+}
+
+// TestStaleDoc holds that the doc of Stale leaves the caller no capture to find and delete by hand.
+func TestStaleDoc(t *testing.T) {
+	src, err := os.ReadFile("capture.go")
+	claim.Must(t, err)
+	for _, old := range []string{"Stale misses a subtest", "Delete that capture yourself"} {
+		if strings.Contains(string(src), old) {
+			t.Errorf("the doc of Stale still says %q, want it to cover the capture of a subtest that is gone", old)
+		}
 	}
 }
 
