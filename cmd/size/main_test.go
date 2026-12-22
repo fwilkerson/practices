@@ -69,7 +69,7 @@ func BenchmarkTotal(b *testing.B) {}
 func Example() {}
 `
 
-// TestCommand runs go tool size as its user does, on two directories, then asks for its flags.
+// TestCommand runs go tool size as its user does, and saves what each run shows.
 func TestCommand(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "size")
 	built, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
@@ -85,9 +85,18 @@ func TestCommand(t *testing.T) {
 	claim.Must(t, os.Symlink("dev@laptop.4242", filepath.Join(dir, ".#shop.go")))
 	claim.Must(t, os.Symlink("dev@laptop.4242", filepath.Join(dir, "order", ".#order.go")))
 
-	two := exec.Command(bin, "order", "docs", ".")
-	two.Dir = dir
-	out, err := two.CombinedOutput()
+	one := exec.Command(bin, "order")
+	one.Dir = dir
+	out, err := one.CombinedOutput()
+	claim.Must(t, err)
+	capture.Text(t, "one directory", "$ go tool size order\n"+string(out))
+	if bytes.HasSuffix(out, []byte("\n\n")) {
+		t.Errorf("size order wrote %q; want no blank line at the end", out)
+	}
+
+	three := exec.Command(bin, "order", "docs", ".")
+	three.Dir = dir
+	out, err = three.CombinedOutput()
 	claim.Must(t, err)
 	capture.Text(t, "three directories, two with an Emacs lock file", "$ go tool size order docs .\n"+string(out))
 
@@ -96,8 +105,14 @@ func TestCommand(t *testing.T) {
 	out, _ = missing.CombinedOutput()
 	capture.Text(t, "a directory that does not exist", "$ go tool size ordr\n"+string(out))
 
-	flags, _ := exec.Command(bin, "-h").CombinedOutput()
-	capture.Text(t, "a list of the flags", "$ go tool size -h\n"+strings.ReplaceAll(string(flags), bin, "size"))
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "docs", "docs.go"), []byte("package docs\n\nvar s = \"a\n"), 0o644))
+	unclosed := exec.Command(bin, ".")
+	unclosed.Dir = dir
+	out, _ = unclosed.CombinedOutput()
+	capture.Text(t, "a file with an unclosed string", "$ go tool size .\n"+string(out))
+
+	help, _ := exec.Command(bin, "-h").CombinedOutput()
+	capture.Text(t, "the help", "$ go tool size -h\n"+string(help))
 }
 
 // TestCommentKinds checks the column that each comment line counts in, by the kind of file and of comment.

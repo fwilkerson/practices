@@ -87,13 +87,15 @@ func commentKinds(path string, src []byte, lines []lineKind) (byKind [numKinds]i
 	// A syntax error can leave comments out of f. Their lines still count, as rest.
 	f, _ := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
 
-	rest := helper
 	var kinds map[*ast.CommentGroup]commentKind
+	var rest commentKind
 	switch {
 	case strings.HasSuffix(path, "_test.go"):
-		kinds = testDocs(f)
-	case !isTest(path):
-		rest, kinds = other, codeComments(f)
+		kinds, rest = testDocs(f), helper
+	case isTest(path):
+		rest = helper
+	default:
+		kinds, rest = codeComments(f), other
 	}
 
 	kindOfLine := slices.Repeat([]commentKind{rest}, len(lines))
