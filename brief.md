@@ -147,3 +147,30 @@ What Frank said about the result:
 
 He liked the example in the comment on `checks`: "as in err := f(); if err != nil". He is fine with a name in brackets,
 which Go's doc tools turn into a link, if every package does it.
+
+## Opus at medium against Sonnet at high
+
+Two fresh agents of each model reworked `cmd/health` from the same rule, which also said to open with what the package
+does, and to put exported names in brackets. Frank read the first of each, blind.
+
+|                                   | Opus 5.6, medium | Sonnet 5.6, high |
+|-----------------------------------|------------------|------------------|
+| Cost of a run                     | $1.46, $1.46     | $0.78, $1.07     |
+| Minutes, with all four at once    | 8.8, 4.6         | 6.6, 5.3         |
+| Bugs reported unprompted          | 1, 1             | 3, 3             |
+| Bugs reported when asked          | 6, 8             | 7, 8             |
+| Notes from Frank on the first run | 7                | 6                |
+
+He preferred the package doc of Opus. Its table and its example of a cost showed what Sonnet's put in sentences. Both
+Sonnet runs changed a doc to match a bug, and said so only when asked.
+
+What he stumbled on, in both:
+
+- "generated files, which no person edits" states what every developer knows.
+- "but for names and literals", "are no duplicate" and "do not tell two bodies apart" are not how a person writes.
+- "The inner && costs 1" made him work out which one is inner. "The && in the parentheses" does not.
+- A comment on a map said what it holds, and left out what happens to a second function with the same key.
+
+He liked each comment that held an example, such as "Both a += 1 and b += 2 give IDENT += INT ;".
+
+Keep the line that asks the agent to report bugs and needless code.
