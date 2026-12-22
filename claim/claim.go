@@ -1,5 +1,7 @@
-// Package claim holds the checks that a project's tests share. Only tests and their helpers import it. A test of a
-// payment service uses it this way:
+// Package claim shortens the checks that a Go test writes most often. [Must] stops the test when its setup fails.
+// [Holds] checks several conditions at once. [Diff] shows how two values differ.
+//
+// A test of a payment service uses all three:
 //
 //	_, errAuthorize := payments.Authorize(ctx, authorize)
 //	_, errCapture := payments.Capture(ctx, capture)
@@ -10,20 +12,22 @@
 //		t.Errorf("Get = %+v, %v; want captured at version 4", p, err)
 //	}
 //
+//	got := payments.Events(ref)
 //	if diff := claim.Diff(want, got); diff != "" {
-//		t.Errorf("Feed's events differ (-want +got):\n%s", diff)
+//		t.Errorf("Events differ (-want +got):\n%s", diff)
 //	}
 //
-// Holds and Diff return what they found, and the test writes the failure in Go's got/want form. The exception is
-// [Must], which stops the test with the setup error as its message.
+// Only Must fails the test itself, with the setup error as the message. Holds and Diff return what they found, and the
+// test writes the failure in Go's got/want form.
 //
-// Check a call's error before Holds, with ||, as the sample does. Then the reply is read only after the call succeeds.
-// GoLand's check for an unchecked error cannot see inside Holds. So err == nil passed to Holds may draw its warning.
+// Check a call's error before Holds, with ||, as the sample does. Then the test reads the reply only after the call
+// succeeds. Don't pass err == nil to Holds: GoLand cannot see inside Holds, and may warn that the error is unchecked.
+//
+// Only tests and their helpers import this package.
 package claim
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -32,36 +36,64 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-// Diff returns a text that shows how got differs from want, or "" when [reflect.DeepEqual] reports them equal. go-cmp's
-// cmp.Diff writes the text: a line from want starts with -, and a line from got with +. cmp.Diff alone reports two
-// values equal when their type's Equal method does, and time.Time's Equal ignores the location. Diff then returns both
-// values in full instead. A [uuid.UUID] prints as its string. cmp.Diff varies its spacing on purpose, so no test may
-// compare the text.
+// Diff shows how got differs from want, for a test's failure message. It returns "" when [reflect.DeepEqual] reports
+// the two equal. Otherwise, a line from want starts with -, and a line from got with +:
+//
+//	  shop.Payment{
+//	- 	Status:  "captured",
+//	+ 	Status:  "authorized",
+//	  	Version: 4,
+//	  }
+//
+// Diff also compares unexported fields. A [uuid.UUID] prints as its string.
+//
+// An Equal method does not make two values equal to Diff. For example, [time.Time.Equal] ignores the location, but Diff
+// reports noon in UTC and the same instant in New York as different.
+//
+// Compare the result only with "". The text comes from go-cmp's [cmp.Diff], which varies its spacing on purpose.
 func Diff[T any](want, got T) string {
 	if reflect.DeepEqual(want, got) {
 		return ""
 	}
 
-	// cmp.Diff panics on an unexported field unless an Exporter allows it.
-	unexported := cmp.Exporter(func(reflect.Type) bool { return true })
-	if diff := cmp.Diff(want, got, unexported, cmp.Transformer("String", uuid.UUID.String)); diff != "" {
-		return diff
-	}
-
-	// cmp found no difference, since an Equal method hid it.
-	return fmt.Sprintf("-%+v\n+%+v", want, got)
+	return cmp.Diff(want, got,
+		// cmp.Diff panics on an unexported field unless an Exporter allows it.
+		cmp.Exporter(func(reflect.Type) bool { return true }),
+		cmp.Transformer("String", uuid.UUID.String),
+		cmp.FilterValues(equalMayHide, cmp.Comparer(func(_, _ any) bool { return false })),
+	)
 }
 
-// Holds reports whether every condition is true. Go evaluates every condition before the call, so one condition cannot
-// guard another. An index expression still panics when the length check beside it is false.
+// Holds reports whether every condition is true, so a test can check several fields of a reply in one if statement.
+//
+// Go evaluates every condition before it calls Holds, so one condition cannot guard another. When items is empty,
+// Holds(len(items) > 0, items[0] == "a") panics. Write such a check with && instead.
 func Holds(conditions ...bool) bool {
 	return !slices.Contains(conditions, false)
 }
 
-// Must stops the test if any of errs is not nil, and reports each one.
+// Must stops the test if any of errs is not nil, and reports each error. Use it for the setup that the rest of the test
+// needs.
 func Must(t testing.TB, errs ...error) {
 	t.Helper()
 	if err := errors.Join(errs...); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// cmp.Diff trusts an Equal method, so it would leave out two times that differ only in their location.
+func equalMayHide(x, y any) bool {
+	if reflect.DeepEqual(x, y) {
+		return false
+	}
+
+	// Two types behind one interface can share an Equal method that accepts both.
+	typ := reflect.TypeOf(x)
+	if typ != reflect.TypeOf(y) {
+		return true
+	}
+
+	// A struct that embeds a time.Time has its Equal(time.Time), which cannot compare two of the struct.
+	equal, ok := typ.MethodByName("Equal")
+	return ok && equal.Type.NumIn() == 2 && typ.AssignableTo(equal.Type.In(1))
 }

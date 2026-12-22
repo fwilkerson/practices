@@ -142,15 +142,15 @@ Each failure names its fix:
 ```text
 $ go test .
 --- FAIL: TestGuide (0.00s)
-    style_test.go:17: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
+    style_test.go:16: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
 --- FAIL: TestHealth (0.10s)
-    style_test.go:18: go tool health's scores differ (-held +got):
+    style_test.go:17: go tool health's scores differ (-held +got):
           map[string]string{
         + 	"order/order.go": "8",
           }
 ...
 --- FAIL: TestLinks (0.00s)
-    style_test.go:19: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+    style_test.go:18: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 ...
 ```
 
@@ -240,8 +240,8 @@ func TestRefund(t *testing.T) {
 }
 ```
 
-When the test ends, it writes `testdata/shown/TestRefund.txtar` in its package's directory. Check that file in. Each of
-its lines is a piece that `go tool prose` lists, for the agent to judge as the program's user. `capture.Page` takes
+When the test passes, it writes `testdata/shown/TestRefund.txtar` in its package's directory. Check that file in. Each
+of its lines is a piece that `go tool prose` lists, for the agent to judge as the program's user. `capture.Page` takes
 the HTML of a page, and keeps the text that a user sees.
 
 `repotest.Shown` fails when a file's count of messages that no capture holds differs from its count in `unshown`. A
