@@ -12,13 +12,13 @@
 //
 // It leaves the module with:
 //
-//   - go.mod: this module, and a tool line for each command that repotest or a developer runs
+//   - go.mod: the practices module, and a tool line for each command that repotest or a developer runs
 //   - style_test.go: a root test that calls most checks of repotest
-//   - arch_test.go: a root test that calls repotest.Outside, for the project to add its own rules to
+//   - arch_test.go: a root test that calls repotest.Outside, and a place for your own rules
 //   - docs/guide.md: the guide, as go tool guide prints it
-//   - docs/practices.md: a start for the project's own rules, which add to the guide
-//   - CLAUDE.md: a line that tells agents to read the guide, where the module had no such file
-//   - README.md: a title alone, since the root test reads the file
+//   - docs/practices.md: a place for your own rules, which add to the guide
+//   - CLAUDE.md: a line that tells agents to read the guide
+//   - README.md: a title alone
 //
 // # Run it again
 //
@@ -26,22 +26,23 @@
 //
 //	$ go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
 //
-// It writes a file only where that file is missing or behind, and names each one it wrote.
+// It writes a file only where that file is missing or behind, and prints each file it wrote, except go.mod, go.sum and
+// those under vendor.
 //
 // # What the project wrote
 //
 // adopt never changes a README.md, a CLAUDE.md, a docs/practices.md or an arch_test.go that the module already has.
-// Where that CLAUDE.md does not name docs/guide.md, adopt asks for a line that does.
+// Where that CLAUDE.md does not name docs/guide.md, adopt asks for a line that does. It does write over your edits to
+// docs/guide.md.
 //
-// Where a root test imports repotest, adopt writes no root test. It prints each check that a new style_test.go or
-// arch_test.go would call and no root test calls. Where a root test of the project declares a name that a new root test
-// needs, such as TestLinks, the new one is TestLinks2.
+// Where a root test imports repotest, adopt writes no root test. It prints each check that your root tests lack. Where
+// it does write root tests, and yours in the same _test package already declare a name such as TestLinks, its func is
+// TestLinks2.
 //
-// adopt neither adds nor prints repotest.Context and repotest.Facts. Call them yourself, with the limits and the facts
-// of your project.
+// adopt neither calls nor prints repotest.Context and repotest.Facts, which need limits and facts of your own.
 //
-// In go.mod, go get raises a go line older than this module's, and go mod tidy tidies the rest. In a module that
-// vendors, adopt runs go mod vendor too.
+// In go.mod, adopt drops the tool line of a command that this module no longer has. It raises a go line older than this
+// module's, and runs go mod tidy, then go mod vendor where you vendor.
 //
 // # When it refuses
 //
@@ -52,9 +53,10 @@
 //   - a CLAUDE.md that it cannot read
 //   - a root test that it cannot parse
 //   - a style_test.go, where no root test imports repotest
-//   - a docs/guide.md that is no copy of the guide
+//   - a docs/guide.md whose title is not the guide's
+//   - a .claude/settings.json with hooks for go tool agentcheck, which practices v0.13.0 removed
 //
-// Where go get cannot fetch this module, or go mod tidy cannot load the project, adopt also leaves each file as it was.
+// It also leaves each file as it was where its go get or go mod tidy fails.
 package main
 
 import (
@@ -104,7 +106,7 @@ func (p project) adopt() error {
 		return err
 	}
 
-	if err := cmp.Or(p.refuseOtherVersion(), p.refuseOwnGuide()); err != nil {
+	if err := cmp.Or(p.refuseOtherVersion(), p.refuseOwnGuide(), p.refuseGoneHook()); err != nil {
 		return err
 	}
 

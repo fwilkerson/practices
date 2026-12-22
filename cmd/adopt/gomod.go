@@ -24,7 +24,16 @@ var toolPaths = []string{
 	"mvdan.cc/unparam",                // repotest.Params runs it
 }
 
-// addTools adds this module and toolPaths to go.mod. Where a go command fails, it puts go.mod and go.sum back.
+// goneToolPaths are commands that older versions had a project add. go mod tidy fails on a tool line for a command that
+// this module no longer has.
+var goneToolPaths = []string{
+	module + "/cmd/agentcheck",
+	module + "/cmd/inspect",
+	module + "/cmd/prose",
+}
+
+// addTools adds this module and toolPaths to go.mod, and drops goneToolPaths. Where a go command fails, it puts go.mod
+// and go.sum back.
 func (p project) addTools() error {
 	files := []string{"go.mod", "go.sum"}
 	before := map[string][]byte{}
@@ -70,6 +79,10 @@ func (p project) editGoMod() error {
 	edit := []string{"mod", "edit"}
 	for _, tool := range toolPaths {
 		edit = append(edit, "-tool="+tool)
+	}
+
+	for _, tool := range goneToolPaths {
+		edit = append(edit, "-droptool="+tool)
 	}
 
 	if _, err := p.runGo(edit...); err != nil {

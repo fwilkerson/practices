@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/fwilkerson/practices"
@@ -60,6 +61,22 @@ func (p project) instructAgents() error {
 	}
 
 	return nil
+}
+
+// refuseGoneHook refuses the hooks that adopt wrote before v0.13.0. Once go.mod lacks the tool, go tool agentcheck
+// exits 2, and Claude Code then blocks each edit and each shell command.
+func (p project) refuseGoneHook() error {
+	const settingsFile = ".claude/settings.json"
+	// A hook reads "command": "cd \"$CLAUDE_PROJECT_DIR\" && go tool agentcheck". A permission such as
+	// "Bash(go tool agentcheck:*)" blocks nothing.
+	hook := regexp.MustCompile(`"command"\s*:\s*"(\\.|[^"\\])*go tool agentcheck`)
+	held, err := p.read(settingsFile)
+	if err != nil || !hook.Match(held) {
+		return err
+	}
+
+	return fmt.Errorf("%s has hooks that run go tool agentcheck, and this version has no such command: delete those "+
+		"hooks first", settingsFile)
 }
 
 func (p project) refuseOwnGuide() error {

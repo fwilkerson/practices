@@ -1,0 +1,3 @@
+TestAdoptRefuses/hooks_of_a_command_that_is_gone shows each state below. go test writes this file again on each run.
+-- a refusal --
+adopt: .claude/settings.json has hooks that run go tool agentcheck, and this version has no such command: delete those hooks first

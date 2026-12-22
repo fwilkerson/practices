@@ -80,8 +80,8 @@ func (p project) importsRepotest() (bool, error) {
 	}
 
 	if files[testFile] != nil {
-		return false, fmt.Errorf("%s calls no check of repotest: add them, as %s/repotest shows, or rename the file",
-			testFile, module)
+		return false, fmt.Errorf("%s is the project's own, and adopt writes its checks there: rename it first",
+			testFile)
 	}
 
 	return false, nil

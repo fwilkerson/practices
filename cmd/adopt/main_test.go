@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,7 +89,6 @@ func TestAdoptKeeps(t *testing.T) {
 			t.Errorf("%s changed (-want +got):\n%s", name, diff)
 		}
 	}
-
 }
 
 // TestAdoptNames adopts a module whose own root test declares names that adopt's root tests use. The root tests must
@@ -132,9 +132,14 @@ func TestAdoptRefuses(t *testing.T) {
 			files: map[string]string{"go.mod": "module shop\n\nrequire " + module + " v0.7.0\n"},
 			want:  "requires " + module + " v0.7.0, and this adopt is of v0.9.0: run go run -mod=mod ",
 		},
+		"hooks of a command that is gone": {
+			files: map[string]string{"go.mod": "module shop\n",
+				".claude/settings.json": `{"hooks": {"Stop": [{"hooks": [{"command": "go tool agentcheck"}]}]}}`},
+			want: ".claude/settings.json has hooks that run go tool agentcheck",
+		},
 		"another root test": {
 			files: map[string]string{"go.mod": "module shop\n", "style_test.go": "package shop\n"},
-			want:  "style_test.go calls no check",
+			want:  "style_test.go is the project's own",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -157,6 +162,35 @@ func TestAdoptRefuses(t *testing.T) {
 				t.Errorf("the files differ (-want +got):\n%s", claim.Diff(tc.files, left))
 			}
 		})
+	}
+}
+
+// TestAdoptUpgrade adopts a module whose go.mod holds the tool lines that an older adopt or README had it add. go mod
+// tidy fails on a line for a command that is gone.
+func TestAdoptUpgrade(t *testing.T) {
+	t.Parallel()
+	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
+	const own = module + "/cmd/adopt"
+	tools := "\ntool (\n\t" + own + "\n"
+	for _, gone := range []string{"agentcheck", "inspect", "prose"} {
+		tools += "\t" + module + "/cmd/" + gone + "\n"
+	}
+
+	write(t, root, "go.mod", scratchMod(t)+tools+")\n")
+	adopt(t, root)
+
+	want := append([]string{own}, toolPaths...)
+	got := strings.Fields(read(t, root, "go.mod"))
+	for _, tool := range want {
+		if !slices.Contains(got, tool) {
+			t.Errorf("go.mod has no tool line for %s", tool)
+		}
+	}
+
+	for _, tool := range got {
+		if strings.HasPrefix(tool, module+"/cmd/") && !slices.Contains(want, tool) {
+			t.Errorf("go.mod kept the tool line for %s, which is gone", tool)
+		}
 	}
 }
 
@@ -222,8 +256,25 @@ func TestCommand(t *testing.T) {
 	}
 }
 
-// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. It refuses a
-// replace line for a version that go.mod does not require. TestAdoptRefuses holds the plain refusal.
+// TestGoneHook holds that only a hook that runs go tool agentcheck stops adopt, and not a permission to run it.
+func TestGoneHook(t *testing.T) {
+	t.Parallel()
+	const permission = `{"permissions": {"allow": ["Bash(go tool agentcheck:*)"]}`
+	for settings, refused := range map[string]bool{
+		permission + `}`: false,
+		permission + `, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "go vet"}]}]}}`:          false,
+		`{"hooks": {"Stop": [{"hooks": [{"command": "cd \"$CLAUDE_PROJECT_DIR\" && go tool agentcheck"}]}]}}`: true,
+	} {
+		root := t.TempDir()
+		write(t, root, ".claude/settings.json", settings)
+		if err := (project{root: root}).refuseGoneHook(); (err != nil) != refused {
+			t.Errorf("refuseGoneHook = %v for %s; want a refusal: %t", err, settings, refused)
+		}
+	}
+}
+
+// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. It refuses a replace line for a version that
+// go.mod does not require. TestAdoptRefuses holds the plain refusal.
 func TestOtherVersion(t *testing.T) {
 	t.Parallel()
 	for name, mod := range map[string]string{
