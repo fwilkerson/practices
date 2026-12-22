@@ -43,20 +43,20 @@ func (g goNames) allows(name string) bool {
 // that still names a func you renamed or deleted. Each of docs is a path or a glob, such as "README.md" or
 // ".claude/agents/*.md", and must match a file.
 //
-// Names reads only code spans, such as `Order`. Write a method or a field as `Order.Pay` or `order.Order.Pay`. Names
-// skips a word in lower case or in capitals, and the name of a Markdown file. It also skips a name from a package
-// outside the repository, such as `http.Get`.
+// Names reads only code spans, such as `Order`, and no fenced code block. Write a method or a field as `Order.Pay` or
+// `order.Order.Pay`. Names skips a word in lower case or in capitals, and the name of a Markdown file. It also skips a
+// name from a package outside the repository, such as `http.Get`.
 func Names(t testing.TB, docs ...string) {
 	t.Helper()
 	known, err := readGoNames()
 	claim.Must(t, err)
 
 	for _, d := range readDocs(t, docs) {
-		for i, line := range strings.Split(d.text, "\n") {
+		for n, line := range unfenced(d.text) {
 			for _, m := range nameSpan.FindAllStringSubmatch(line, -1) {
 				if !known.allows(m[1]) {
 					t.Errorf("%s:%d: `%s` names nothing in this repository. Fix it, or write it in words.",
-						d.path, i+1, m[1])
+						d.path, n, m[1])
 				}
 			}
 		}

@@ -24,6 +24,15 @@ func TestNamesEmbedded(t *testing.T) {
 	}
 }
 
+// TestNamesFenced holds that Names takes a raw string in a Go code block for code, and not for a code span.
+func TestNamesFenced(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write(t, ".", "README.md", "```go\nconst greeting = `Hello`\n```\n")
+	if got := failures(func(t testing.TB) { Names(t, "README.md") }); len(got) > 0 {
+		t.Errorf("Names reported %q, want nothing", got)
+	}
+}
+
 // TestNamesSkipsDirs plants a type in each directory that go test ./... skips, and a file there that is not Go.
 func TestNamesSkipsDirs(t *testing.T) {
 	root := t.TempDir()
