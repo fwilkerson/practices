@@ -23,7 +23,8 @@ package prose
 import "iter"
 
 // Text returns the lines of a Markdown file or a capture, each with its line number and without its markup. Pass them
-// to style.LongSentences, which counts the words of each sentence. A [ stays, but adds no word:
+// to style.LongSentences, with style.LongInMarkdown or style.LongInCapture as the message for each long sentence. The [
+// of a link stays, since it adds no word:
 //
 //	line of the file                       what Text yields
 //	See [the guide](guide.md) for *more*.  "See [the guide for more."

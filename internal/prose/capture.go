@@ -51,8 +51,9 @@ func Capture(test string, states []State) []byte {
 //	TestRefund/a_user's_card  testdata/shown/TestRefund/a_user_s_card.txtar
 //	TestInit/.kiln/kiln.json  testdata/shown/TestInit/-.kiln/kiln.json.txtar
 //
-// An underscore replaces each character that go get refuses in a file name, such as a quote. So two subtests get the
-// same path if their names differ only in such characters.
+// An underscore replaces each character that go get refuses in a file name, such as a quote. If the names of two
+// subtests differ only in such characters, both get one path, and the later capture overwrites the other. A dash goes
+// before a name that starts with . or _, since [Captures] skips a directory of such a name.
 func CaptureFile(test string) string {
 	// go get refuses a module that holds a file with any other character in its name, such as a quote.
 	const accepted = "/!#$%&()+,-.=@[]^_{}~ 0123456789"
@@ -105,8 +106,8 @@ func Captures(root string) ([]string, error) {
 	return captures, err
 }
 
-// Stale returns those paths of [Captures] whose test you renamed or deleted. Stale misses a subtest that is
-// gone, so delete that capture yourself.
+// Stale returns those paths of [Captures] whose test you renamed or deleted. Stale misses a subtest that is gone.
+// Delete that capture yourself, or [Unshown] still counts its messages as shown.
 func Stale(root string) ([]string, error) {
 	captures, err := Captures(root)
 	if err != nil {
