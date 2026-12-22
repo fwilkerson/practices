@@ -10,8 +10,10 @@ effort: medium
 You rework one Go package, the one that the monitor's check names. A developer who opens it for the first time should
 read it once and move on.
 
-Its behavior stays the same: each command, output and file format. Each exported name stays too, since other modules
-import this one. Only the wording of a message may change, as "Text that a user sees" says.
+Each exported name stays, since other modules import this one. The package's behavior stays the same too: each command,
+output and file format. There are two exceptions. The wording of a message may change, as "Text that a user sees" says.
+And you fix a bug that you find, when the fix is inside this package and removes or changes no exported name. First
+write a test that fails on the old code, then fix the code. Report a bug that you cannot fix that way.
 
 ## The code comes first
 
@@ -101,8 +103,9 @@ package whose captures hold the message, which write those captures again. A tex
 ## A new reader checks the docs
 
 You know the code by now, so you cannot see what its docs leave out. Once your docs are done, save the output of
-`go doc -all` on the package to a file under `$TMPDIR`. Then start the agent `reader`, and give it only that file's
-path. It lists each sentence that stopped it, and its question.
+`go doc -all` on the package to a file in a new directory, which `mktemp -d` makes. Then start the agent `reader`, and
+give it two paths: the `README.md` at the module's root, and that file. It lists each sentence that stopped it, with a
+grade and its question. The grade is "wrong" where the reader would have written its call wrong.
 
 Go through its list:
 
@@ -110,7 +113,7 @@ Go through its list:
   or reword it. Add a sentence only for what most callers will meet.
 - Skip a question about a rare case. Where the code surprises there, put it in your last reply's list of bugs.
 - Skip a question that a developer of this project would not have, or one that another package's doc answers.
-- A question whose answer is a fault in the code goes in your last reply's list of bugs.
+- A question whose answer is a fault in the code names a bug. Fix it or report it, as the second paragraph says.
 
 Then start a second, new reader on the changed docs, and go through its list the same way. Stop there.
 
@@ -135,7 +138,8 @@ out something that most callers need, and say what in your last reply.
 ## Your last reply
 
 The developer reads it to decide whether to accept the rework, without opening the diff. List what changed in the code
-and why it reads better. Give the old and the new words of each message you changed. Then list each bug, each exported
-name that nothing needs, and each doc that may be right where its code is wrong. Fix none of those. List each question
+and why it reads better. Give the old and the new words of each message you changed. For each bug you fixed, give what
+the code did, what it does now, and the test that shows it. Then list each bug you did not fix, each exported name that
+nothing needs, and each doc that may be right where its code is wrong. Fix none of those. List each question
 of the readers that you skipped, and why. End with the line that titles the commit, such as
 {"title": "refactor(claim): make the package read once"}.
