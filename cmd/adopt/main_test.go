@@ -187,6 +187,34 @@ func TestAdoptVendor(t *testing.T) {
 	passes(t, root)
 }
 
+// TestCalls reads root tests whose comments and strings hold what would be an import and a call in code.
+func TestCalls(t *testing.T) {
+	t.Parallel()
+	const imports = "import \"" + module + "/repotest\"\n\n"
+	for name, tc := range map[string]struct {
+		src          string
+		tested, dead bool
+	}{
+		"a call":               {imports + "func TestDead(t *testing.T) { repotest.Dead(t) }\n", true, true},
+		"a commented-out call": {imports + "// func TestDead(t *testing.T) { repotest.Dead(t) }\n", true, false},
+		"a call in a string":   {imports + "const s = \"repotest.Dead(t)\"\n", true, false},
+		"a commented-out file": {"/*\n" + imports + "func TestDead(t *testing.T) { repotest.Dead(t) }\n*/\n", false, false},
+	} {
+		root := t.TempDir()
+		write(t, root, "rules_test.go", "package shop\n\n"+tc.src)
+		var out strings.Builder
+		p := project{root: root, out: &out}
+		tested, err := p.tested()
+		claim.Must(t, err)
+		claim.Must(t, p.uncalled())
+
+		dead := !strings.Contains(out.String(), "no root test calls repotest.Dead: ")
+		if !claim.Holds(tested == tc.tested, dead == tc.dead) {
+			t.Errorf("%s: tested = %t, and Dead is called = %t; want %t and %t", name, tested, dead, tc.tested, tc.dead)
+		}
+	}
+}
+
 // TestCommand runs the command with an argument, then in a directory with no go.mod, as its user may.
 func TestCommand(t *testing.T) {
 	t.Parallel()

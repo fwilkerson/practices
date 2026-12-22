@@ -35,9 +35,9 @@
 // tidies the rest. In a module that vendors, adopt runs go mod vendor too.
 //
 // It refuses a directory with no go.mod, and a go.mod that requires another version of this module than adopt's own. It
-// refuses a CLAUDE.md it cannot read, and a style_test.go that calls no repotest. It refuses a
-// docs/guide.md that is no copy of the guide, and a prose.md that lacks the last line of the agent's text. A refusal
-// leaves each file as it was. So does a module that go get cannot fetch, or that go mod tidy cannot load.
+// refuses a CLAUDE.md it cannot read, a root test it cannot parse, and a style_test.go that calls no repotest. It
+// refuses a docs/guide.md that is no copy of the guide, and a prose.md that lacks the last line of the agent's text. A
+// refusal leaves each file as it was. So does a module that go get cannot fetch, or that go mod tidy cannot load.
 package main
 
 import (
@@ -46,6 +46,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io"
 	"io/fs"
 	"log"
@@ -498,25 +502,42 @@ func (p project) start(name string, body []byte) error {
 	return p.write(name, body)
 }
 
+// testFiles parses each test file at the root, by its name.
+func (p project) testFiles() (map[string]*ast.File, error) {
+	paths, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
+	if err != nil {
+		return nil, err
+	}
+
+	files := map[string]*ast.File{}
+	for _, path := range paths {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+
+		files[filepath.Base(path)] = f
+	}
+
+	return files, nil
+}
+
 // tested reports whether a test file at the root calls repotest. It refuses a testFile that calls none.
 func (p project) tested() (bool, error) {
-	files, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
+	files, err := p.testFiles()
 	if err != nil {
 		return false, err
 	}
 
 	for _, f := range files {
-		src, err := os.ReadFile(f)
-		if err != nil {
-			return false, err
-		}
-
-		if bytes.Contains(src, []byte(`"`+module+`/repotest"`)) {
-			return true, nil
+		for _, imp := range f.Imports {
+			if imp.Path.Value == `"`+module+`/repotest"` {
+				return true, nil
+			}
 		}
 	}
 
-	if slices.Contains(files, filepath.Join(p.root, testFile)) {
+	if files[testFile] != nil {
 		return false, fmt.Errorf("%s calls no check of repotest: add them, as %s/repotest shows, or rename the file",
 			testFile, module)
 	}
@@ -541,23 +562,22 @@ func (p project) tidy() error {
 // uncalled prints the name of each check in testSource and archSource that no root test calls. The doc of repotest
 // shows how to call it, with the table that some checks need.
 func (p project) uncalled() error {
-	files, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
+	files, err := p.testFiles()
 	if err != nil {
 		return err
 	}
 
-	var held []byte
+	called := map[string]bool{}
 	for _, f := range files {
-		src, err := os.ReadFile(f)
-		if err != nil {
-			return err
+		for n := range ast.Preorder(f) {
+			if call, ok := n.(*ast.CallExpr); ok {
+				called[types.ExprString(call.Fun)] = true
+			}
 		}
-
-		held = append(held, src...)
 	}
 
 	for _, check := range calls.FindAllStringSubmatch(testSource+archSource, -1) {
-		if !bytes.Contains(held, []byte("repotest."+check[1]+"(")) {
+		if !called["repotest."+check[1]] {
 			fmt.Fprintf(p.out, "no root test calls repotest.%s: add it as go doc %s/repotest shows\n", check[1], module)
 		}
 	}
