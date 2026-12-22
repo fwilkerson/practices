@@ -47,6 +47,9 @@ func TestCheckBlankLines(t *testing.T) {
 		"a line may follow a composite literal's closing brace directly": {
 			body: "x := []int{\n\t1,\n}\nf(x)",
 		},
+		"a line may follow a composite literal's brace and a one-line func literal": {
+			body: "run(opts{\n\tn: 1,\n}, func() {})\nf()",
+		},
 		"a blank line follows a brace that gofmt moves to its own line": {
 			body:     "if ok { return }\nf()",
 			want:     "if ok {\n\treturn\n}\n\nf()",

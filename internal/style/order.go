@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
-	"go/parser"
 	"go/token"
 	"slices"
 	"strings"
@@ -57,6 +56,112 @@ const (
 	privateFuncs                // Every other private function.
 )
 
+func (f *file) declarations() []declaration {
+	blockOf := f.typeBlocks()
+	var decls []declaration
+	for _, decl := range f.Decls {
+		d := declaration{decl: decl, start: decl.Pos(), end: decl.End()}
+		var doc *ast.CommentGroup
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
+			doc, d.place = decl.Doc, f.funcPlace(decl, blockOf)
+		case *ast.GenDecl:
+			if decl.Tok == token.IMPORT {
+				continue
+			}
+
+			doc, d.place = decl.Doc, blockPlace(decl, blockOf)
+		}
+
+		if doc != nil {
+			d.start = doc.Pos()
+		}
+
+		for _, c := range f.Comments {
+			if c.Pos() >= decl.End() && f.line(c.Pos()) == f.line(decl.End()) {
+				d.end = c.End()
+			}
+		}
+
+		decls = append(decls, d)
+	}
+
+	return decls
+}
+
+func (f *file) funcPlace(fn *ast.FuncDecl, blockOf map[string]string) place {
+	name, result := fn.Name.Name, firstTypeName(fn.Type.Results)
+	_, resultInFile := blockOf[result]
+	switch {
+	case fn.Recv != nil && fn.Name.IsExported():
+		return place{methods, firstTypeName(fn.Recv), publicMethods, name}
+	case fn.Recv != nil:
+		return place{methods, firstTypeName(fn.Recv), privateMethods, name}
+	case f.Name.Name == "main" && slices.Contains([]string{"init", "main"}, name):
+		return place{section: mains, name: name}
+	case strings.HasSuffix(f.path, "_test.go") && runsAsTest(name):
+		return place{section: tests, name: name}
+	case strings.HasPrefix(name, "New") && resultInFile:
+		return place{methods, result, constructors, name}
+	case fn.Name.IsExported():
+		return place{section: publicFuncs, name: name}
+	}
+
+	return place{section: privateFuncs, name: name}
+}
+
+func (f *file) loneComment(decls []declaration) *ast.CommentGroup {
+	for _, c := range f.Comments {
+		if c.Pos() < decls[0].start {
+			continue // A comment under the imports stays there.
+		}
+
+		attached := func(d declaration) bool { return d.start <= c.Pos() && c.Pos() < d.end }
+		if !slices.ContainsFunc(decls, attached) {
+			return c
+		}
+	}
+
+	return nil
+}
+
+func (f *file) orderProblems() []Problem {
+	decls := f.declarations()
+	if slices.IsSortedFunc(decls, comparePlaces) {
+		return nil
+	}
+
+	if c := f.loneComment(decls); c != nil {
+		return []Problem{{Line: f.line(c.Pos()), Msg: standsAlone}}
+	}
+
+	for i, d := range decls {
+		for _, prev := range decls[:i] {
+			if comparePlaces(d, prev) < 0 {
+				msg := fmt.Sprintf(outOfOrder, title(d.decl), title(prev.decl))
+				return []Problem{{Line: f.line(d.decl.Pos()), Msg: msg, Fixed: true}}
+			}
+		}
+	}
+
+	return nil
+}
+
+// A block such as type ( a; b ) sorts by its first name, a. So typeBlocks maps b to a, which puts the constants of b
+// right below the block.
+func (f *file) typeBlocks() map[string]string {
+	blockOf := map[string]string{}
+	for _, decl := range f.Decls {
+		if block, ok := decl.(*ast.GenDecl); ok && block.Tok == token.TYPE {
+			for _, spec := range block.Specs {
+				blockOf[spec.(*ast.TypeSpec).Name.Name] = firstName(block)
+			}
+		}
+	}
+
+	return blockOf
+}
+
 func blockPlace(block *ast.GenDecl, blockOf map[string]string) place {
 	if block.Tok == token.TYPE {
 		return place{section: types, typeName: firstName(block)}
@@ -76,39 +181,6 @@ func comparePlaces(d, e declaration) int {
 	p, q := d.place, e.place
 	return cmp.Or(cmp.Compare(p.section, q.section), cmp.Compare(p.typeName, q.typeName), cmp.Compare(p.part, q.part),
 		cmp.Compare(p.name, q.name))
-}
-
-func declarations(f *ast.File, line func(token.Pos) int, isTest bool) []declaration {
-	blockOf := typeBlocks(f)
-	var decls []declaration
-	for _, decl := range f.Decls {
-		d := declaration{decl: decl, start: decl.Pos(), end: decl.End()}
-		var doc *ast.CommentGroup
-		switch decl := decl.(type) {
-		case *ast.FuncDecl:
-			doc, d.place = decl.Doc, funcPlace(decl, f.Name.Name, isTest, blockOf)
-		case *ast.GenDecl:
-			if decl.Tok == token.IMPORT {
-				continue
-			}
-
-			doc, d.place = decl.Doc, blockPlace(decl, blockOf)
-		}
-
-		if doc != nil {
-			d.start = doc.Pos()
-		}
-
-		for _, c := range f.Comments {
-			if c.Pos() >= decl.End() && line(c.Pos()) == line(decl.End()) {
-				d.end = c.End()
-			}
-		}
-
-		decls = append(decls, d)
-	}
-
-	return decls
 }
 
 func firstName(block *ast.GenDecl) string {
@@ -151,64 +223,6 @@ func firstTypeName(fields *ast.FieldList) string {
 	}
 }
 
-func funcPlace(fn *ast.FuncDecl, pkg string, isTest bool, blockOf map[string]string) place {
-	name, result := fn.Name.Name, firstTypeName(fn.Type.Results)
-	_, resultInFile := blockOf[result]
-	switch {
-	case fn.Recv != nil && fn.Name.IsExported():
-		return place{methods, firstTypeName(fn.Recv), publicMethods, name}
-	case fn.Recv != nil:
-		return place{methods, firstTypeName(fn.Recv), privateMethods, name}
-	case pkg == "main" && slices.Contains([]string{"init", "main"}, name):
-		return place{section: mains, name: name}
-	case isTest && runsAsTest(name):
-		return place{section: tests, name: name}
-	case strings.HasPrefix(name, "New") && resultInFile:
-		return place{methods, result, constructors, name}
-	case fn.Name.IsExported():
-		return place{section: publicFuncs, name: name}
-	}
-
-	return place{section: privateFuncs, name: name}
-}
-
-func loneComment(f *ast.File, decls []declaration) *ast.CommentGroup {
-	for _, c := range f.Comments {
-		if c.Pos() < decls[0].start {
-			continue // A comment under the imports stays there.
-		}
-
-		attached := func(d declaration) bool { return d.start <= c.Pos() && c.Pos() < d.end }
-		if !slices.ContainsFunc(decls, attached) {
-			return c
-		}
-	}
-
-	return nil
-}
-
-func orderProblems(f *ast.File, line func(token.Pos) int, isTest bool) []Problem {
-	decls := declarations(f, line, isTest)
-	if slices.IsSortedFunc(decls, comparePlaces) {
-		return nil
-	}
-
-	if c := loneComment(f, decls); c != nil {
-		return []Problem{{Line: line(c.Pos()), Msg: standsAlone}}
-	}
-
-	for i, d := range decls {
-		for _, prev := range decls[:i] {
-			if comparePlaces(d, prev) < 0 {
-				msg := fmt.Sprintf(outOfOrder, title(d.decl), title(prev.decl))
-				return []Problem{{Line: line(d.decl.Pos()), Msg: msg, Fixed: true}}
-			}
-		}
-	}
-
-	return nil
-}
-
 func runsAsTest(name string) bool {
 	for _, prefix := range []string{"Test", "Benchmark", "Fuzz", "Example"} {
 		if rest, ok := strings.CutPrefix(name, prefix); ok {
@@ -221,27 +235,25 @@ func runsAsTest(name string) bool {
 	return false
 }
 
-func sortDeclarations(src []byte, isTest bool) ([]byte, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "", src, parser.ParseComments)
+func sortDeclarations(path string, src []byte) ([]byte, error) {
+	f, err := parse(path, src)
 	if err != nil {
 		return nil, err
 	}
 
-	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
-	decls := declarations(f, line, isTest)
-	if slices.IsSortedFunc(decls, comparePlaces) || loneComment(f, decls) != nil {
+	decls := f.declarations()
+	if slices.IsSortedFunc(decls, comparePlaces) || f.loneComment(decls) != nil {
 		return src, nil
 	}
 
 	for i := 1; i < len(decls); i++ {
 		decls[i].cluster = decls[i-1].cluster
-		if line(decls[i].start)-line(decls[i-1].end) > 1 {
+		if f.line(decls[i].start)-f.line(decls[i-1].end) > 1 {
 			decls[i].cluster++
 		}
 	}
 
-	offset := fset.File(f.FileStart).Offset
+	offset := f.fset.File(f.FileStart).Offset
 	sorted := slices.Clone(src[:offset(decls[0].start)])
 	slices.SortStableFunc(decls, comparePlaces)
 	for i, d := range decls {
@@ -275,19 +287,4 @@ func title(decl ast.Decl) string {
 	}
 
 	return name
-}
-
-// A block such as type ( a; b ) sorts by its first name, a. So typeBlocks maps b to a, which puts the constants of b
-// right below the block.
-func typeBlocks(f *ast.File) map[string]string {
-	blockOf := map[string]string{}
-	for _, decl := range f.Decls {
-		if block, ok := decl.(*ast.GenDecl); ok && block.Tok == token.TYPE {
-			for _, spec := range block.Specs {
-				blockOf[spec.(*ast.TypeSpec).Name.Name] = firstName(block)
-			}
-		}
-	}
-
-	return blockOf
 }

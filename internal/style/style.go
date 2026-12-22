@@ -14,8 +14,8 @@
 //
 //	order.go:16: the line is wider than 120 columns
 //
-// [Walk] skips generated files, because the generator would overwrite any fix. If you call [Check] on a file you
-// found another way, use [Generated] to skip those files too.
+// [Walk] skips generated files, because the generator would overwrite any fix. If you find a file another way, skip the
+// file when [Generated] returns true.
 package style
 
 import (
@@ -60,9 +60,9 @@ var (
 	// proseLine matches a line of a comment, but not a directive such as //go:embed. Nor does it match an indented
 	// line, such as code or a list item that gofmt indented.
 	proseLine = regexp.MustCompile(`^// ([^ \t]|$)`)
-)
 
-var sentenceEnd = regexp.MustCompile(`[.?!]["')]*$`)
+	sentenceEnd = regexp.MustCompile(`[.?!]["')]*$`) // Matches the end of "done." and of "(done.)".
+)
 
 // Problem is a place where a file breaks a rule. Fixed is true if [Check] fixed it in the source it returned.
 type Problem struct {
@@ -71,62 +71,190 @@ type Problem struct {
 	Fixed bool
 }
 
-// Check returns src with its blank lines, formatting and order fixed, and every problem it found, including those it
-// fixed. Each Problem's Line counts lines in src, not in the fixed source. Check reads no file at path. It takes a path
-// that ends in _test.go for a test file, and names path in a parse error.
+type file struct {
+	*ast.File
+	fset  *token.FileSet
+	path  string
+	lines []string // Each line ends in its "\n".
+}
+
+func (f *file) adjacentStatements() iter.Seq2[ast.Stmt, ast.Stmt] {
+	return func(yield func(prev, next ast.Stmt) bool) {
+		for n := range ast.Preorder(f.File) {
+			list := statements(n)
+			for i := 1; i < len(list); i++ {
+				if !yield(list[i-1], list[i]) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (f *file) closesBlock(s ast.Stmt) bool {
+	end := f.line(s.End())
+	for n := range ast.Preorder(s) {
+		block, ok := n.(*ast.BlockStmt)
+		if !ok || f.line(block.Rbrace) != end {
+			continue
+		}
+
+		// In "}, func() {})", the first brace may close a composite literal, which needs no blank line after it.
+		column := f.fset.PositionFor(block.Rbrace, false).Column
+		if strings.TrimSpace(f.lines[end-1][:column-1]) == "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (f *file) commentLines() map[int]bool {
+	in := map[int]bool{}
+	for _, group := range f.Comments {
+		for _, c := range group.List {
+			for n := f.line(c.Pos()); n <= f.line(c.End()); n++ {
+				in[n] = true
+			}
+		}
+	}
+
+	return in
+}
+
+// commentText yields the lines of each comment in the form that LongSentences reads.
+func (f *file) commentText() iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		for _, group := range f.Comments {
+			if exampleOutput.MatchString(group.List[0].Text) {
+				continue
+			}
+
+			for _, c := range group.List {
+				if !yield(f.line(c.Pos()), proseOf(c)) {
+					return
+				}
+			}
+
+			if !yield(f.line(group.End()), "") {
+				return
+			}
+		}
+	}
+}
+
+func (f *file) fixBlankLines() (string, []Problem) {
+	var problems []Problem
+	fixed := slices.Clone(f.lines)
+	inComment := f.commentLines()
+	for prev, next := range f.adjacentStatements() {
+		end, start := f.line(prev.End()), f.line(next.Pos())
+		var blanks []int
+		for n := end + 1; n < start; n++ {
+			if strings.TrimSpace(f.lines[n-1]) == "" && !inComment[n] {
+				blanks = append(blanks, n)
+			}
+		}
+
+		switch {
+		case checks(next, prev):
+			for _, n := range blanks {
+				fixed[n-1] = ""
+			}
+
+			if len(blanks) > 0 {
+				problems = append(problems, Problem{Line: start, Msg: extraBlank, Fixed: true})
+			}
+		case len(blanks) == 0 && f.closesBlock(prev):
+			fixed[end-1] += "\n"
+			problems = append(problems, Problem{Line: start, Msg: needsBlank, Fixed: true})
+		}
+	}
+
+	return strings.Join(fixed, ""), problems
+}
+
+// PositionFor ignores //line directives, which would give a line that is not in the file.
+func (f *file) line(p token.Pos) int { return f.fset.PositionFor(p, false).Line }
+
+func (f *file) tableRows() map[int]bool {
+	rows := map[int]bool{}
+	for n := range ast.Preorder(f.File) {
+		if table, ok := n.(*ast.CompositeLit); ok && f.line(table.Lbrace) != f.line(table.Rbrace) {
+			for _, row := range table.Elts {
+				rows[f.line(row.Pos())] = true
+			}
+		}
+	}
+
+	return rows
+}
+
+func (f *file) wideLines() []Problem {
+	var problems []Problem
+	rows := f.tableRows()
+	for i, l := range f.lines {
+		l = strings.TrimSuffix(l, "\n")
+		columns := utf8.RuneCountInString(l) + (tabColumns-1)*strings.Count(l, "\t")
+		if columns > maxColumns && !rows[i+1] {
+			problems = append(problems, Problem{Line: i + 1, Msg: tooWide})
+		}
+	}
+
+	return problems
+}
+
+// Check returns src with its blank lines, formatting and order fixed, and every problem it found, fixed or not.
+// Each Problem's Line counts lines in src, not in the fixed source. Check reads no file at path. If path
+// ends in _test.go, Check puts the functions that go test runs above the others. A parse error names path.
 func Check(path string, src []byte) ([]byte, []Problem, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, path, src, parser.ParseComments)
+	f, err := parse(path, src)
 	if err != nil {
 		return nil, nil, err
 	}
-
-	// PositionFor ignores //line directives, which would give a line that is not in src.
-	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
-	lines := strings.SplitAfter(string(src), "\n")
-	_, problems := fixBlankLines(f, line, lines)
-	problems = append(problems, wideLines(f, line, lines)...)
-	problems = append(problems, LongSentences(commentText(f, line), longInComment)...)
 
 	formatted, err := format.Source(src)
 	if err != nil {
 		return nil, nil, err
 	}
 
+	_, problems := f.fixBlankLines()
+	problems = append(problems, f.wideLines()...)
+	problems = append(problems, LongSentences(f.commentText(), longInComment)...)
 	if string(formatted) != string(src) {
 		problems = append(problems, Problem{Line: 1, Msg: notGofmt, Fixed: true})
 	}
 
-	isTest := strings.HasSuffix(path, "_test.go")
-	problems = append(problems, orderProblems(f, line, isTest)...)
-	spaced, err := spaceStatements(formatted)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	ordered, err := sortDeclarations(spaced, isTest)
-	if err != nil {
-		return nil, nil, err
-	}
-
+	problems = append(problems, f.orderProblems()...)
 	slices.SortStableFunc(problems, func(p, q Problem) int { return p.Line - q.Line })
-	return ordered, problems, nil
+
+	// gofmt splits "if ok { f() }" over three lines, and only then can a blank line go under its brace.
+	spaced, err := spaceStatements(path, formatted)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	ordered, err := sortDeclarations(path, spaced)
+	return ordered, problems, err
 }
 
 // Generated reports whether src has the line that marks generated code, above its package clause:
 //
 //	// Code generated by sqlc. DO NOT EDIT.
 //
-// https://go.dev/s/generatedcode defines that line. Generated returns false if the package clause does not parse, so
-// that the caller goes on to [Check], which returns the parse error.
+// https://go.dev/s/generatedcode defines that line. If the package clause does not parse, Generated
+// returns false, and [Check] then returns the parse error.
 func Generated(src []byte) bool {
 	f, err := parser.ParseFile(token.NewFileSet(), "", src, parser.PackageClauseOnly|parser.ParseComments)
 	return err == nil && ast.IsGenerated(f)
 }
 
-// LongSentences returns a [Problem] with the message msg for each sentence of more than 25 words. text yields each line
-// with its number. A sentence can continue on the next line, and ends at a ".", "?", "!" or an empty line. Yield an
-// empty line after text with no period, such as a heading, or its words count toward the next sentence.
+// LongSentences returns a [Problem] with the message msg for each sentence of more than 25 words. For a Markdown file
+// or a capture, pass what prose.Text of internal/prose returns as text. Any other text yields each line but code, with
+// its number.
+//
+// A sentence ends at a ".", "?", "!" or an empty line, so it can span lines. Yield an empty line after a heading, or
+// its words count toward the next sentence.
 func LongSentences(text iter.Seq2[int, string], msg string) []Problem {
 	var problems []Problem
 	start, words := 0, 0
@@ -160,14 +288,13 @@ func LongSentences(text iter.Seq2[int, string], msg string) []Problem {
 }
 
 // Skips reports whether name is testdata, vendor, or starts with . or _. A command that reads Go files skips a file or
-// directory of such a name, as go test ./... does. One such file is .#order.go, a lock that Emacs keeps while order.go
-// is open.
+// directory so named, as go test ./... does.
 func Skips(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor"
 }
 
 // Walk calls visit for each Go file under root, except generated files. It skips each file and directory under root
-// whose name [Skips] reports.
+// whose name [Skips] reports. Walk stops at the first error that visit returns, and returns that error.
 func Walk(root string, visit func(path string, src []byte) error) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		switch {
@@ -190,19 +317,6 @@ func Walk(root string, visit func(path string, src []byte) error) error {
 
 		return visit(path, src)
 	})
-}
-
-func adjacentStatements(f *ast.File) iter.Seq2[ast.Stmt, ast.Stmt] {
-	return func(yield func(prev, next ast.Stmt) bool) {
-		for n := range ast.Preorder(f) {
-			list := statements(n)
-			for i := 1; i < len(list); i++ {
-				if !yield(list[i-1], list[i]) {
-					return
-				}
-			}
-		}
-	}
 }
 
 func assignedNames(s ast.Stmt) []string {
@@ -245,87 +359,6 @@ func checks(next, prev ast.Stmt) bool {
 	return false
 }
 
-func closesBlock(s ast.Stmt, line func(token.Pos) int, lines []string) bool {
-	end := line(s.End())
-	if !strings.HasPrefix(strings.TrimSpace(lines[end-1]), "}") {
-		return false
-	}
-
-	// The brace may instead close a composite literal, which needs no blank line after it.
-	for n := range ast.Preorder(s) {
-		if b, ok := n.(*ast.BlockStmt); ok && line(b.Rbrace) == end {
-			return true
-		}
-	}
-
-	return false
-}
-
-func commentLines(f *ast.File, line func(token.Pos) int) map[int]bool {
-	in := map[int]bool{}
-	for _, group := range f.Comments {
-		for _, c := range group.List {
-			for n := line(c.Pos()); n <= line(c.End()); n++ {
-				in[n] = true
-			}
-		}
-	}
-
-	return in
-}
-
-// commentText yields the lines of each comment in the form that LongSentences reads.
-func commentText(f *ast.File, line func(token.Pos) int) iter.Seq2[int, string] {
-	return func(yield func(int, string) bool) {
-		for _, group := range f.Comments {
-			if exampleOutput.MatchString(group.List[0].Text) {
-				continue
-			}
-
-			for _, c := range group.List {
-				if !yield(line(c.Pos()), proseOf(c)) {
-					return
-				}
-			}
-
-			if !yield(line(group.End()), "") {
-				return
-			}
-		}
-	}
-}
-
-func fixBlankLines(f *ast.File, line func(token.Pos) int, lines []string) (string, []Problem) {
-	var problems []Problem
-	fixed := slices.Clone(lines)
-	inComment := commentLines(f, line)
-	for prev, next := range adjacentStatements(f) {
-		end, start := line(prev.End()), line(next.Pos())
-		var blanks []int
-		for n := end + 1; n < start; n++ {
-			if strings.TrimSpace(lines[n-1]) == "" && !inComment[n] {
-				blanks = append(blanks, n)
-			}
-		}
-
-		switch {
-		case checks(next, prev):
-			for _, n := range blanks {
-				fixed[n-1] = ""
-			}
-
-			if len(blanks) > 0 {
-				problems = append(problems, Problem{Line: start, Msg: extraBlank, Fixed: true})
-			}
-		case len(blanks) == 0 && closesBlock(prev, line, lines):
-			fixed[end-1] += "\n"
-			problems = append(problems, Problem{Line: start, Msg: needsBlank, Fixed: true})
-		}
-	}
-
-	return strings.Join(fixed, ""), problems
-}
-
 func isCase(s ast.Stmt) bool {
 	switch s.(type) {
 	case *ast.CaseClause, *ast.CommClause:
@@ -333,6 +366,12 @@ func isCase(s ast.Stmt) bool {
 	}
 
 	return false
+}
+
+func parse(path string, src []byte) (*file, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, path, src, parser.ParseComments)
+	return &file{File: f, fset: fset, path: path, lines: strings.SplitAfter(string(src), "\n")}, err
 }
 
 func proseOf(c *ast.Comment) string {
@@ -343,19 +382,14 @@ func proseOf(c *ast.Comment) string {
 	return strings.TrimPrefix(c.Text, "//")
 }
 
-// spaceStatements takes src as gofmt formats it. In "if ok { f() }", the brace gets a line of its own only then, and a
-// blank line must follow it.
-func spaceStatements(src []byte) ([]byte, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "", src, parser.ParseComments)
+func spaceStatements(path string, src []byte) ([]byte, error) {
+	f, err := parse(path, src)
 	if err != nil {
 		return nil, err
 	}
 
-	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
-	spaced, _ := fixBlankLines(f, line, strings.SplitAfter(string(src), "\n"))
-
 	// gofmt lines up the comments on neighboring lines, and a new blank line can part them.
+	spaced, _ := f.fixBlankLines()
 	return format.Source([]byte(spaced))
 }
 
@@ -373,31 +407,4 @@ func statements(n ast.Node) []ast.Stmt {
 	}
 
 	return nil
-}
-
-func tableRows(f *ast.File, line func(token.Pos) int) map[int]bool {
-	rows := map[int]bool{}
-	for n := range ast.Preorder(f) {
-		if table, ok := n.(*ast.CompositeLit); ok && line(table.Lbrace) != line(table.Rbrace) {
-			for _, row := range table.Elts {
-				rows[line(row.Pos())] = true
-			}
-		}
-	}
-
-	return rows
-}
-
-func wideLines(f *ast.File, line func(token.Pos) int, lines []string) []Problem {
-	var problems []Problem
-	rows := tableRows(f, line)
-	for i, l := range lines {
-		l = strings.TrimSuffix(l, "\n")
-		columns := utf8.RuneCountInString(l) + (tabColumns-1)*strings.Count(l, "\t")
-		if columns > maxColumns && !rows[i+1] {
-			problems = append(problems, Problem{Line: i + 1, Msg: tooWide})
-		}
-	}
-
-	return problems
 }
