@@ -28,6 +28,19 @@ func TestCheckBlankLines(t *testing.T) {
 			want:     "defer func() {\n\tf()\n}()\n\nf()",
 			problems: []string{needsBlank},
 		},
+		"a line directive does not move a problem": {
+			body:     "/*line x.go:9000:1*/ if ok {\n\treturn\n}\nf()",
+			want:     "/*line x.go:9000:1*/ if ok {\n\treturn\n}\n\nf()",
+			problems: []string{needsBlank},
+		},
+		"a field is not the variable of the same name": {
+			body: "name := f()\n\nif p.name == 1 {\n\treturn\n}",
+		},
+		"a comment above an if keeps its blank lines": {
+			body:     "x := f()\n\n/*\n\tone\n\n\ttwo\n*/\nif x {\n\treturn\n}",
+			want:     "x := f()\n/*\n\tone\n\n\ttwo\n*/\nif x {\n\treturn\n}",
+			problems: []string{extraBlank},
+		},
 		"a case may follow a closing brace directly": {
 			body: "switch {\ncase ok:\n\tif ok {\n\t\treturn\n\t}\ndefault:\n}",
 		},

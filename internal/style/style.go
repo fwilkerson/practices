@@ -110,7 +110,8 @@ func Check(path string, src []byte) ([]byte, []Problem, error) {
 		return nil, nil, err
 	}
 
-	line := func(p token.Pos) int { return fset.Position(p).Line }
+	// PositionFor ignores //line directives, which would give a line that is not in src.
+	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
 	lines := strings.SplitAfter(string(src), "\n")
 	spaced, problems := fixBlankLines(f, line, lines)
 	problems = append(problems, wideLines(f, line, lines)...)
@@ -125,18 +126,19 @@ func Check(path string, src []byte) ([]byte, []Problem, error) {
 		problems = append(problems, Problem{Line: 1, Msg: notGofmt, Fixed: true})
 	}
 
-	slices.SortFunc(problems, func(p, q Problem) int { return p.Line - q.Line })
+	slices.SortStableFunc(problems, func(p, q Problem) int { return p.Line - q.Line })
 	return formatted, problems, nil
 }
 
 func fixBlankLines(f *ast.File, line func(token.Pos) int, lines []string) (string, []Problem) {
 	var problems []Problem
 	fixed := slices.Clone(lines)
+	inComment := commentLines(f, line)
 	for prev, next := range adjacentStatements(f) {
 		end, start := line(prev.End()), line(next.Pos())
 		var blanks []int
 		for n := end + 1; n < start; n++ {
-			if strings.TrimSpace(lines[n-1]) == "" {
+			if strings.TrimSpace(lines[n-1]) == "" && !inComment[n] {
 				blanks = append(blanks, n)
 			}
 		}
@@ -157,6 +159,19 @@ func fixBlankLines(f *ast.File, line func(token.Pos) int, lines []string) (strin
 	}
 
 	return strings.Join(fixed, ""), problems
+}
+
+func commentLines(f *ast.File, line func(token.Pos) int) map[int]bool {
+	in := map[int]bool{}
+	for _, group := range f.Comments {
+		for _, c := range group.List {
+			for n := line(c.Pos()); n <= line(c.End()); n++ {
+				in[n] = true
+			}
+		}
+	}
+
+	return in
 }
 
 func adjacentStatements(f *ast.File) iter.Seq2[ast.Stmt, ast.Stmt] {
@@ -221,9 +236,15 @@ func checks(next, prev ast.Stmt) bool {
 	}
 
 	assigned := assignedNames(prev)
+	fields := map[*ast.Ident]bool{}
 	for n := range ast.Preorder(check.Cond) {
-		if id, ok := n.(*ast.Ident); ok && slices.Contains(assigned, id.Name) {
-			return true
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			fields[n.Sel] = true // In p.name, name is not a variable.
+		case *ast.Ident:
+			if !fields[n] && slices.Contains(assigned, n.Name) {
+				return true
+			}
 		}
 	}
 
