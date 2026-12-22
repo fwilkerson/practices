@@ -29,8 +29,8 @@ import (
 //   - a func of your module that passes its parameter, or a field, on to one of these
 //
 // A capture holds a message when one state of the capture holds the message's text, with anything in place of a verb
-// such as %d. To leave out a message that no user sees, write the comment //prose:internal on its line or the line
-// above.
+// such as %d. To leave out a message that no user sees, write the comment //prose:internal at the end of its line, or
+// alone on the line above.
 func Shown(t testing.TB, held map[string]int) {
 	t.Helper()
 	unshown, err := prose.Unshown(".")

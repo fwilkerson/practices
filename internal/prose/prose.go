@@ -1,5 +1,5 @@
 // Package prose reads the text that a Go module holds for people: its Markdown files, and the messages that its
-// programs show. This lists each sentence of a README that has too many words:
+// programs show. With package internal/style, this lists the long sentences of a README:
 //
 //	for _, p := range style.LongSentences(prose.Text("README.md", src), style.LongInMarkdown) {
 //		fmt.Printf("README.md:%d: %s\n", p.Line, p.Msg)
@@ -23,21 +23,22 @@ package prose
 import "iter"
 
 // Text returns the lines of a Markdown file or a capture, each with its line number and without its markup. Pass them
-// to style.LongSentences, which counts the words of each sentence:
+// to style.LongSentences, which counts the words of each sentence. A [ stays, but adds no word:
 //
 //	line of the file                       what Text yields
 //	See [the guide](guide.md) for *more*.  "See [the guide for more."
 //	Run `go tool style -l` first.          "Run code first."
 //	## Refunds                             ""
 //
-// An empty line ends a sentence. Text yields one for each heading, table row and line of code, and for each line of an
-// HTML comment or a front matter. It also yields one before each list item, with the item's line number.
+// An empty line ends a sentence. Text yields one for each heading, table row and line of code, and for each line of a
+// front matter or of an HTML comment. It also yields one before each list item, with the item's line number. Where an
+// HTML comment follows text on its line, Text drops the comment, and the sentence goes on.
 //
-// In a capture, a sentence ends with its line, or at a colon or semicolon that a space follows. So Text yields each
-// such part on its own, and an empty line after it.
+// In a capture, a sentence ends with its line, or at a colon or semicolon that a space follows. So Text yields an
+// empty line after each such part.
 //
-// Text reads src, and never opens path. It takes src for a capture if path is a .txtar file under testdata/shown, and
-// for Markdown otherwise.
+// Text never opens path. It takes src for a capture if path is a .txtar file under testdata/shown, and for Markdown
+// otherwise.
 func Text(path string, src []byte) iter.Seq2[int, string] {
 	if isCapture(path) {
 		return captureText(string(src))

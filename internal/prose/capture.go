@@ -31,7 +31,7 @@ type captureLine struct {
 	state, text string
 }
 
-// Capture returns the content of the capture of a test, with the states in the order given. The package doc shows one.
+// Capture returns the content of the capture of a test, with the states in the order given.
 func Capture(test string, states []State) []byte {
 	b := fmt.Appendf(nil, "%s shows each state below. go test writes this file again on each run.\n", test)
 	for _, s := range states {
@@ -78,8 +78,9 @@ func CaptureFile(test string) string {
 	return filepath.FromSlash(captureDir + strings.Join(parts, "/") + captureExt)
 }
 
-// Captures returns the path of each capture under root. It skips each directory that is named vendor, or whose name
-// starts with . or _. root may also be a file, and Captures then returns it if it is a capture.
+// Captures returns the path of each capture under root, such as shop/testdata/shown/TestRefund.txtar for the root shop.
+// It skips each directory that is named vendor, or whose name starts with . or _. root may also be a file, and Captures
+// then returns it if it is a capture.
 func Captures(root string) ([]string, error) {
 	var captures []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -104,8 +105,8 @@ func Captures(root string) ([]string, error) {
 	return captures, err
 }
 
-// Stale returns the path of each capture under root whose test you renamed or deleted. go test leaves such a file in
-// place. Stale looks for the test's func in the package's _test.go files, so it does not notice a subtest that is gone.
+// Stale returns those paths of [Captures] whose test you renamed or deleted. Stale misses a subtest that is
+// gone, so delete that capture yourself.
 func Stale(root string) ([]string, error) {
 	captures, err := Captures(root)
 	if err != nil {

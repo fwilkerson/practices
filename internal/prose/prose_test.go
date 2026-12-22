@@ -57,6 +57,25 @@ func TestText(t *testing.T) {
 		"an indented code block is no text":        {"doc.md", "Text.\n\n    " + words(30) + "\n", nil},
 		"an indented paragraph of a list item":     {"doc.md", "- item\n\n    " + words(26) + "\n", []int{3}},
 		"a comment over two lines is no text":      {"doc.md", "<!-- " + words(30) + "\n" + words(30) + "-->\n" + words(26) + "\n", []int{3}},
+		"a code span over two lines is one word":   {"doc.md", words(23) + "`go tool\nstyle -l`. " + words(25) + "\n", nil},
+		"a code span over three lines":             {"doc.md", words(13) + "`go\ntool\nstyle` " + words(12) + "\n", []int{1}},
+		"a span that ends hides no text":           {"doc.md", "Run `go tool\nstyle` " + words(30) + "then `go` now.\n", []int{1}},
+		"a code span starts a sentence":            {"doc.md", "End.\n`go tool\nstyle` " + words(25) + "\n", []int{2}},
+		"a backtick with no partner":               {"doc.md", "a ` " + words(24) + "\n\n" + words(13) + "` end.\n", []int{1}},
+		"a backtick in the next list item":         {"doc.md", "- a ` " + words(24) + "\n- ` end.\n", []int{1}},
+		"a comment after text is no text":          {"doc.md", "A row. <!-- " + words(30) + "-->\n" + words(24) + "end.\n", nil},
+		"a comment after text, over three lines":   {"doc.md", words(13) + "<!-- a\nb\nc --> " + words(13) + "\n", []int{1}},
+		"a comment in a code span is a word":       {"doc.md", "Write `<!--` " + words(24) + "`-->` end.\n", []int{1}},
+		"a paragraph of a quote":                   {"doc.md", "> " + words(13) + "\n>\n> " + words(13) + "\n", nil},
+		"a list in a quote":                        {"doc.md", "> - " + words(13) + "\n> - " + words(13) + "\n", nil},
+		"a long sentence in a quote":               {"doc.md", "> " + words(13) + "\n> " + words(13) + "\n", []int{1}},
+		"a code block in a quote":                  {"doc.md", "> ```sh\n> " + words(28) + "\n>\n> go run .\n> ```\n", nil},
+		"a long sentence below a quoted block":     {"doc.md", "> ```yaml\n> a: 1\n>\n> b: 2\n> ```\n> " + words(30) + "then `x` end.\n", []int{6}},
+		"a quoted block ends with its quote":       {"doc.md", "> ```\n> go run .\n\n" + words(26) + "\n", []int{4}},
+		"a code span that holds a backtick":        {"doc.md", "Type `` ` `` first,\n" + words(30) + "\nthen `go` now.\n", []int{1}},
+		"two backticks with no partner":            {"doc.md", "Type `` " + words(30) + "then `go` now.\n", []int{1}},
+		"a comment after a code span's end":        {"doc.md", words(13) + "`go\nstyle` <!-- c -->\n" + words(14) + "end.\n", []int{1}},
+		"a quoted line in a code block":            {"doc.md", "```\n> ```\n" + words(30) + "\n```\n", nil},
 		"a line of a capture":                      {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(26) + "\n", []int{3}},
 		"two clauses of a capture's line":          {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "end: " + words(13) + "end; " + words(13) + "\n", nil},
 		"a long clause of a capture's line":        {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + "shop: " + words(26) + "\n", []int{3}},
@@ -135,11 +154,70 @@ func Run(id int, name string) error {
 	}
 }
 
+func TestUnshownFollowsEachMessage(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27\n")
+	write(t, root, "menu/menu.go", `package menu
+
+import "fmt"
+
+type (
+	Item  struct{ Name string }
+	Order struct{ Name, Note string }
+)
+
+func Show(o Order) { fmt.Println(o.Note) }
+`)
+	write(t, root, "shop.go", `package shop
+
+import (
+	"fmt"
+
+	"example.com/shop/menu"
+)
+
+var beans, extra = menu.Item{Name: "espresso beans"}, menu.Order{Name: "milk"}
+
+type drink struct{ name string }
+
+type problem struct{ name string }
+
+func show(p problem) { fmt.Println(p.name) }
+
+func Run(id int, hint string) error {
+	_ = drink{name: "a latte"}
+	show(problem{name: "no courier came"})
+	menu.Show(menu.Order{Note: "sold out"})
+	fmt.Println("cache miss") //prose:internal
+	fmt.Println("closed today")
+	return fmt.Errorf("no order %d: "+hint, id)
+}
+`)
+	write(t, root, "testdata/shown/TestRun.txtar",
+		"TestRun shows each state below.\n-- a refusal --\nno order 42: look again\n")
+
+	unshown, err := Unshown(root)
+	claim.Must(t, err)
+
+	var got []string
+	for _, l := range unshown {
+		got = append(got, l.Text)
+	}
+
+	if diff := claim.Diff([]string{"no courier came", "sold out", "closed today"}, got); diff != "" {
+		t.Errorf("the messages that no capture shows differ (-want +got):\n%s", diff)
+	}
+}
+
 // A module may hold a func that no name reaches, and code that calls C. Unshown once failed on each.
 func TestUnshownReadsEachModule(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"a func assigned to the blank name": {
 			"shop.go": "package shop\n\nimport \"errors\"\n\nfunc Run() error {\n\t_ = func() {}\n\treturn errors.New(\"closed today\")\n}\n",
+		},
+		"a field of a type in a file that imports C": {
+			"menu/menu.go": "package menu\n\n// int one(void) { return 1; }\nimport \"C\"\nimport \"fmt\"\n\ntype Order struct{ Note string }\n\nfunc Show(o Order) { fmt.Println(o.Note, C.one()) }\n",
+			"shop.go":      "package shop\n\nimport \"example.com/shop/menu\"\n\nfunc Run() { menu.Show(menu.Order{Note: \"closed today\"}) }\n",
 		},
 		"a func in a file that imports C": {
 			"c.go":    "package shop\n\n// int one(void) { return 1; }\nimport \"C\"\n\nfunc one() int { return int(C.one()) }\n",

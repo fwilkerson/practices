@@ -24,7 +24,7 @@ import (
 )
 
 // Internal is a comment that keeps a message out of what [Unshown] returns. Write it for a message that no user sees,
-// at the end of the message's line or on the line above:
+// at the end of the message's line, or alone on the line above:
 //
 //	log.Printf("cache miss: %s", key) //prose:internal
 const Internal = "//prose:internal"
@@ -118,8 +118,7 @@ func (l Literal) parts() []string {
 	return parts
 }
 
-func (s shownVars) addField(obj types.Object) (added bool) {
-	key := fieldKey(obj)
+func (s shownVars) addField(key string) (added bool) {
 	if key == "" || s.fields[key] {
 		return false
 	}
@@ -147,7 +146,7 @@ func (p typedPackage) addShownVars(shown shownVars) (added bool) {
 			for _, operand := range operands(e.expr) {
 				obj := p.object(operand)
 				added = shown.addParam(fn, obj, e.isFormat) || added
-				added = shown.addField(obj) || added
+				added = shown.addField(fieldKey(obj)) || added
 			}
 		}
 	}
@@ -217,7 +216,11 @@ func (p typedPackage) literal(e shownExpr) (token.Pos, Literal) {
 		}
 
 		pos = cmp.Or(pos, operand.Pos())
-		format.WriteString(strings.ReplaceAll(text, "%", "%%"))
+		if !e.isFormat {
+			text = strings.ReplaceAll(text, "%", "%%")
+		}
+
+		format.WriteString(text)
 	}
 
 	return pos, Literal{Text: format.String(), Format: true}
@@ -232,7 +235,7 @@ func (p typedPackage) literals(shown shownVars) []Literal {
 			continue
 		}
 
-		internal := internalLines(p.fset, f)
+		internal := internalLines(string(src))
 		for _, e := range p.shownExprs(f, shown) {
 			pos, lit := p.literal(e)
 			at := p.fset.PositionFor(pos, false)
@@ -333,12 +336,12 @@ func (p typedPackage) shownExprs(root ast.Node, shown shownVars) []shownExpr {
 	return exprs
 }
 
-// Unshown returns each message in the code of a module that no capture shows, by file and line. No reviewer has read
-// such a message as the user would see it. root is the module's directory, and its code must compile.
+// Unshown returns each message in the code of a module that no capture shows, by file and line. root is the module's
+// directory, and its code must compile.
 //
-// A message is a string that holds a letter, and that the code passes to a function that shows text. Such functions are
-// fmt.Errorf, errors.New, log.Print and panic, among others. The string may pass through functions and fields of the
-// module first. So "no order %d" is a message here:
+// A message is a string that holds a letter, and that the code passes to a function that shows text. Examples are
+// fmt.Errorf, errors.New, http.Error, panic, those that print in fmt, log and testing, and those of flag that take a
+// usage. The string may pass through functions and fields of the module first. So "no order %d" is a message here:
 //
 //	func fail(format string, args ...any) error { return fmt.Errorf("shop: "+format, args...) }
 //
@@ -408,12 +411,22 @@ func capturedStates(root string) ([]string, error) {
 	return states, nil
 }
 
+// fieldKey returns "example.com/shop.Order.Note" for the field Note of the type Order.
 func fieldKey(obj types.Object) string {
-	if v, ok := obj.(*types.Var); !ok || !v.IsField() {
+	field, ok := obj.(*types.Var)
+	if !ok || !field.IsField() {
 		return ""
 	}
 
-	return obj.Pkg().Path() + "." + obj.Name()
+	scope := field.Pkg().Scope()
+	for _, name := range scope.Names() {
+		if t, ok := scope.Lookup(name).(*types.TypeName); ok && hasField(t, field.Origin()) {
+			return field.Pkg().Path() + "." + name + "." + field.Name()
+		}
+	}
+
+	// The struct type has no name, or a function declares it.
+	return field.Pkg().Path() + "." + field.Name()
 }
 
 func findShownVars(pkgs []typedPackage) shownVars {
@@ -431,14 +444,21 @@ func findShownVars(pkgs []typedPackage) shownVars {
 	return shown
 }
 
-func internalLines(fset *token.FileSet, f *ast.File) map[int]bool {
+func hasField(t *types.TypeName, field *types.Var) bool {
+	st, ok := t.Type().Underlying().(*types.Struct)
+	return ok && slices.Contains(slices.Collect(st.Fields()), field)
+}
+
+func internalLines(src string) map[int]bool {
 	lines := map[int]bool{}
-	for _, group := range f.Comments {
-		for _, c := range group.List {
-			if c.Text == Internal {
-				line := fset.PositionFor(c.Pos(), false).Line
-				lines[line], lines[line+1] = true, true
-			}
+	for i, line := range strings.Split(src, "\n") {
+		number := i + 1
+		code, found := strings.CutSuffix(strings.TrimSpace(line), Internal)
+		switch {
+		case found && code == "":
+			lines[number+1] = true
+		case found:
+			lines[number] = true
 		}
 	}
 
