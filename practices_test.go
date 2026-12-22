@@ -6,7 +6,6 @@ import (
 
 	"golang.org/x/mod/zip"
 
-	"github.com/fwilkerson/practices/claim"
 	"github.com/fwilkerson/practices/repotest"
 )
 
@@ -15,10 +14,7 @@ func TestDead(t *testing.T) { repotest.Dead(t) }
 // TestFetch fails on a file that go get refuses, such as one whose name holds a quote. A project then cannot
 // require the release that holds the file.
 func TestFetch(t *testing.T) {
-	files, err := zip.CheckDir(".")
-	claim.Must(t, err)
-
-	if err := files.Err(); err != nil {
+	if _, err := zip.CheckDir("."); err != nil {
 		t.Errorf("go get would refuse this module: %v. Rename each file that the error names.", err)
 	}
 }
