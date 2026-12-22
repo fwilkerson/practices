@@ -1,0 +1,60 @@
+#!/bin/sh
+# The check of the rework monitor. It picks the one Go package that most needs a rework, and prints it for the agent:
+#
+#   1. a package that reworked.txt does not list, the largest first
+#   2. a package whose code changed since its last rework, at least 7 days ago, the longest ago first
+#
+# A line of reworked.txt is a package and the day of its last rework. The commit that last wrote the line is the one
+# that landed the rework, so the script compares the package's code against that commit.
+#
+#   REWORK=<package> kiln monitor run rework      reworks a package now, due or not
+set -eu
+
+week=$((7 * 24 * 60 * 60))
+now=$(date +%s)
+module=$(go list -m)
+packages=$(go list ./... | sed -e "s|^$module\$|.|" -e "s|^$module/||")
+
+# code prints the pathspec of a package's own code, without its tests or the packages below it.
+code() { if [ "$1" = . ]; then echo ':(glob)*.go'; else echo ":(glob)$1/*.go"; fi; }
+tests=':(exclude,glob)**/*_test.go'
+
+# last prints the commit of a package's last rework, or nothing.
+last() {
+  line=$(grep -nE "^$1 +[0-9]" reworked.txt | head -n 1 | cut -d: -f1)
+  [ -z "$line" ] || git blame -s -l --root -L "$line,$line" HEAD -- reworked.txt | cut -d' ' -f1
+}
+
+pick=${REWORK:-}
+if [ -n "$pick" ] && ! printf '%s\n' "$packages" | grep -qxF -e "$pick"; then
+  echo "REWORK names $pick, which is no package of this module" >&2
+  exit 1
+fi
+
+if [ -z "$pick" ]; then
+  pick=$(printf '%s\n' "$packages" | while read -r package; do
+    base=$(last "$package")
+    if [ -z "$base" ]; then
+      echo "0 -$(git ls-files -z -- "$(code "$package")" "$tests" | xargs -0 cat | wc -l | tr -d ' ') $package"
+      continue
+    fi
+
+    at=$(git log -1 --format=%ct "$base")
+    if [ $((now - at)) -ge "$week" ] && ! git diff --quiet "$base" HEAD -- "$(code "$package")" "$tests"; then
+      echo "1 $at $package"
+    fi
+  done | sort -k1,1n -k2,2n | head -n 1 | cut -d' ' -f3)
+fi
+
+if [ -z "$pick" ]; then
+  echo '{"fix": false, "summary": "each package was reworked since it last changed, or in the last 7 days"}'
+  exit 0
+fi
+
+echo "Rework this package: $pick"
+base=$(last "$pick")
+if [ -n "$base" ]; then
+  echo "Its last rework is $base. git diff $base HEAD -- $pick shows what changed since."
+fi
+echo
+echo "{\"fix\": true, \"summary\": \"$pick is due\"}"

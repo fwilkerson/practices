@@ -1,0 +1,7 @@
+{
+  "$schema": "../../generated/monitor.schema.json",
+  "hours": 1,
+  "windows": ["22-6"],
+  "recheck": false,
+  "mustAccept": true
+}
