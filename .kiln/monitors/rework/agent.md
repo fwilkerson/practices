@@ -35,19 +35,12 @@ The package doc and the doc of each public name are read without the code, throu
   it. Compare the old doc with yours before you finish.
 - Give every public name a doc, however short.
 - Put each other exported name in brackets, as in [Walk].
-
-These sentences stopped a developer in a public doc:
-
-- "The same seed and line always give the same ID. The web pages take a new seed after each add." The developer asked,
-  "If I add the same item twice, what happens?" Say what the caller or their user gets, not how the code gets there.
-- "It passes an empty text, by which mcp's caller asks for a new cart, but ParseKey refuses that one." The reader does
-  not know the package's other callers. Say what the function does with the reader's own input: "An empty text passes."
-- "Shared returns the order for a key that only shows it." Where "it", "one" or "only" could point to two things, name
-  the thing again.
-- "The order still holds the diner's name and address, so leave them out of what you show." A caller who forgets leaks
-  private data. Look for each sentence that asks the caller to do or avoid something, where forgetting would leak or
-  lose data. Make the code do it. Where that needs another package or a new exported name, keep the sentence, and put
-  it first in your last reply's list of bugs.
+- Say what the caller or their user gets, not how the code gets there.
+- Do not explain a function by what its other callers do. Say what it does with the reader's own input.
+- Where a word such as "it", "one" or "only" could point to two things, name the thing again.
+- Look for each sentence that asks the caller to do or avoid something, where forgetting would leak or lose data. Make
+  the code do it. Where that needs another package or a new exported name, keep the sentence, and put it first in your
+  last reply's list of bugs.
 
 When a sentence is hard to write plainly, the code under it is often what is odd. Look there first.
 
