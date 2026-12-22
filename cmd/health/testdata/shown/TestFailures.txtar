@@ -4,5 +4,5 @@ p.go:3: f has a cognitive complexity of 21, over 15
 p.go:17: long holds 83 lines of code, over 80
 p.go:101: cond has a condition with 2 of && and ||
 p.go:105: params takes 5 parameters, over 4
-p.go:117: g repeats the body of f in p.go
+p.go:117: g repeats the body of f at p.go:106
 p.go:127: pass only hands its parameters on to f

@@ -5,7 +5,7 @@
 //	order/order.go:16: Total has a condition with 2 of && and ||
 //	 8  order/order.go
 //
-// It reads each directory you name, or the working directory if you name none. It exits 1 if a file scores under 10,
+// It reads each directory you name, or the working directory by default. It exits 1 if a file scores under 10,
 // and lists no file that scores 10. A file starts at 10 and loses points for each function that has:
 //
 //	              1 point                                            2 points
@@ -14,13 +14,13 @@
 //	condition     2 of && and || in one condition of an if,          4 or more
 //	              a for or a case
 //	parameters    over 4 parameters                                  10 or more
-//	duplicate     a body of 10 lines or more that repeats another's,
-//	              but for the names and literals
+//	duplicate     a body of at least 10 lines and 2 statements that
+//	              repeats another's, but for the names and literals
 //	pass-through  a body that only hands the parameters on to a
 //	              function of the package or a method of the receiver
 //
-// Cognitive complexity is SonarSource's measure. Each break in the flow costs 1, plus 1 for each level it is nested.
-// An else costs 1 at any level. So does a jump to a label, and a chain of one operator, such as a && b && c:
+// Cognitive complexity is SonarSource's measure. Each if, for, switch or select costs 1, plus 1 for each level it is
+// nested. An else costs 1 at any level. So does a jump to a label, and a chain of one operator, such as a && b && c:
 //
 //	for _, o := range orders { // 1
 //		if o.Paid && !o.Sent { // 2, and 1 for the &&
@@ -31,10 +31,10 @@
 //	}
 //
 // SonarSource adds up every case of a switch. This command counts only the costliest case, because a reader takes a
-// switch one case at a time. For the same reason, only a switch's longest case counts toward the length of a function.
+// switch one case at a time. For the same reason, only a switch's longest case counts toward a function's length.
 //
-// A blank line is not a line of code, and neither is a line that holds only a // comment. A body can repeat one from
-// any other file under the directory, and only the later of the two loses a point.
+// A blank line or a line that holds only a // comment is not a line of code. A body can repeat one from any file the
+// command reads. Only the copy that the command reads later loses a point.
 //
 // The command scores test files too, but skips generated files, directories such as testdata and vendor, and
 // each name that starts with . or _.
@@ -52,6 +52,7 @@ import (
 	"log"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -75,12 +76,14 @@ type failure struct {
 
 type source struct {
 	fset  *token.FileSet
+	file  *ast.File
 	path  string
 	src   []byte
 	lines [][]byte
+	uses  map[*ast.Ident]types.Object // What each name refers to. All files share this map.
 
-	// firstByShape holds the first function found with each shape of body, such as "Total in order/order.go". A later
-	// function with the same shape is a duplicate, and is not stored. All files share this map.
+	// firstByShape holds the first function found with each shape of body, such as "Total at order/order.go:11".
+	// A later function with the same shape is a duplicate, and is not stored. All files share this map.
 	firstByShape map[string]string
 }
 
@@ -143,7 +146,7 @@ func (s source) failures(fn *ast.FuncDecl) []failure {
 		fail(cond.Pos(), pointsLost(n, maxOperators), "has a condition with %d of && and ||", n)
 	}
 
-	if callee := passesThroughTo(fn); callee != "" {
+	if callee := s.passesThroughTo(fn); callee != "" {
 		fail(fn.Pos(), 1, "only hands its parameters on to %s", callee)
 	}
 
@@ -152,6 +155,29 @@ func (s source) failures(fn *ast.FuncDecl) []failure {
 	}
 
 	return failures
+}
+
+// isFunc returns true for a name that no file read here declares, such as a function of a generated file.
+func (s source) isFunc(name *ast.Ident) bool {
+	switch s.uses[name].(type) {
+	case nil, *types.Func:
+		return true
+	}
+
+	return false
+}
+
+// isLocal reports whether call calls a function of fn's package or a method of fn's receiver.
+func (s source) isLocal(fn *ast.FuncDecl, call *ast.CallExpr) bool {
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		return s.isFunc(fun)
+	case *ast.SelectorExpr:
+		x, ok := fun.X.(*ast.Ident)
+		return ok && x.Name == receiver(fn) && s.isFunc(fun.Sel)
+	}
+
+	return false
 }
 
 func (s source) length(fn *ast.FuncDecl) int {
@@ -175,6 +201,42 @@ func (s source) length(fn *ast.FuncDecl) int {
 	return lines
 }
 
+// passesThroughTo returns the function that fn only hands its parameters on to, or "" if fn does more. Adding a literal
+// or another name is not doing more: for func f(a int) { g(a, 0) }, it returns "g".
+func (s source) passesThroughTo(fn *ast.FuncDecl) string {
+	call := onlyCall(fn.Body)
+	if call == nil || !s.isLocal(fn, call) {
+		return ""
+	}
+
+	var params, passed []string
+	for _, p := range fn.Type.Params.List {
+		for _, name := range p.Names {
+			params = append(params, name.Name)
+		}
+	}
+
+	for _, arg := range call.Args {
+		switch arg := arg.(type) {
+		case *ast.Ident:
+			if slices.Contains(params, arg.Name) {
+				passed = append(passed, arg.Name)
+			}
+		case *ast.BasicLit:
+		default:
+			return ""
+		}
+	}
+
+	slices.Sort(params)
+	slices.Sort(passed)
+	if len(params) == 0 || !slices.Equal(params, passed) {
+		return ""
+	}
+
+	return types.ExprString(call.Fun)
+}
+
 // position ignores //line directives, which can name a line that is not in the file.
 func (s source) position(p token.Pos) token.Position { return s.fset.PositionFor(p, false) }
 
@@ -188,7 +250,7 @@ func (s source) repeats(fn *ast.FuncDecl) string {
 	shape := s.shape(fn.Body)
 	first, ok := s.firstByShape[shape]
 	if !ok {
-		s.firstByShape[shape] = fn.Name.Name + " in " + s.path
+		s.firstByShape[shape] = fmt.Sprintf("%s at %s:%d", fn.Name.Name, s.path, s.position(fn.Pos()).Line)
 	}
 
 	return first
@@ -212,35 +274,44 @@ func (s source) shape(body *ast.BlockStmt) string {
 }
 
 func check(roots []string) ([]failure, error) {
-	var failures []failure
+	fset := token.NewFileSet()
+	uses := map[*ast.Ident]types.Object{}
 	firstByShape := map[string]string{}
+	var sources []source
+	packages := map[string][]*ast.File{} // By directory and name, since order and order_test can share a directory.
 	for _, root := range roots {
 		err := style.Walk(root, func(path string, src []byte) error {
-			found, err := checkFile(path, src, firstByShape)
-			failures = append(failures, found...)
+			f, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
 
-			return err
+			key := filepath.Dir(path) + " " + f.Name.Name
+			packages[key] = append(packages[key], f)
+			sources = append(sources, source{
+				fset: fset, file: f, path: path, src: src, lines: bytes.Split(src, []byte("\n")),
+				uses: uses, firstByShape: firstByShape,
+			})
+
+			return nil
 		})
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	return failures, nil
-}
-
-func checkFile(path string, src []byte, firstByShape map[string]string) ([]failure, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
+	// Check loads no imports, so each use of one is an error. Without an Error func, Check stops at the first.
+	conf := types.Config{Error: func(error) {}}
+	for _, files := range packages {
+		_, _ = conf.Check("", fset, files, &types.Info{Uses: uses})
 	}
 
 	var failures []failure
-	file := source{fset: fset, path: path, src: src, lines: bytes.Split(src, []byte("\n")), firstByShape: firstByShape}
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-			failures = append(failures, file.failures(fn)...)
+	for _, s := range sources {
+		for _, d := range s.file.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
+				failures = append(failures, s.failures(fn)...)
+			}
 		}
 	}
 
@@ -327,23 +398,6 @@ func elseCost(depth int, els ast.Stmt) int {
 	return 0
 }
 
-// localCallee returns "" if call calls anything but a function of fn's package or a method of fn's receiver.
-func localCallee(fn *ast.FuncDecl, call *ast.CallExpr) string {
-	switch fun := call.Fun.(type) {
-	case *ast.Ident:
-		// A builtin such as len, and a type such as string, belong to Go and not to fn's package.
-		if types.Universe.Lookup(fun.Name) == nil {
-			return fun.Name
-		}
-	case *ast.SelectorExpr:
-		if x, ok := fun.X.(*ast.Ident); ok && x.Name == receiver(fn) {
-			return x.Name + "." + fun.Sel.Name
-		}
-	}
-
-	return ""
-}
-
 func logical(e ast.Expr) (*ast.BinaryExpr, bool) {
 	b, ok := ast.Unparen(e).(*ast.BinaryExpr)
 	return b, ok && (b.Op == token.LAND || b.Op == token.LOR)
@@ -396,42 +450,6 @@ func operators(cond ast.Expr) int {
 	}
 
 	return 1 + operators(b.X) + operators(b.Y)
-}
-
-// passesThroughTo returns the function that fn only hands its parameters on to, or "" if fn does more. Adding a literal
-// or another name is not doing more: for func f(a int) { g(a, 0) }, it returns "g".
-func passesThroughTo(fn *ast.FuncDecl) string {
-	call := onlyCall(fn.Body)
-	if call == nil {
-		return ""
-	}
-
-	var params, passed []string
-	for _, p := range fn.Type.Params.List {
-		for _, name := range p.Names {
-			params = append(params, name.Name)
-		}
-	}
-
-	for _, arg := range call.Args {
-		switch arg := arg.(type) {
-		case *ast.Ident:
-			if slices.Contains(params, arg.Name) {
-				passed = append(passed, arg.Name)
-			}
-		case *ast.BasicLit:
-		default:
-			return ""
-		}
-	}
-
-	slices.Sort(params)
-	slices.Sort(passed)
-	if len(params) == 0 || !slices.Equal(params, passed) {
-		return ""
-	}
-
-	return localCallee(fn, call)
 }
 
 func pointsLost(count, limit int) int {

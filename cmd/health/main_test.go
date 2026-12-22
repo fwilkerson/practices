@@ -29,7 +29,17 @@ func TestCheckFindsDuplicateInAnotherFile(t *testing.T) {
 	testCheck(t, map[string]string{
 		"a.go": "package p\n\n" + f,
 		"b.go": "package p\n\n" + g,
-	}, "b.go: g repeats the body of f in a.go")
+	}, "b.go: g repeats the body of f at a.go:3")
+}
+
+func TestCheckReadsAPackageAsAWhole(t *testing.T) {
+	testCheck(t, map[string]string{
+		"types.go": "package p\n\ntype id string\n\ntype fake struct {\nsend func(int)\n}\n\nfunc g(a int) {}\n",
+		"use.go": "package p\n\nfunc newID(s string) id {\nreturn id(s)\n}\n\n" +
+			"func (f fake) Send(a int) {\nf.send(a)\n}\n\nfunc pass(a int) {\ng(a)\n}\n",
+		// Another package in the same directory, whose id is a function.
+		"use_test.go": "package p_test\n\nfunc id(s string) {}\n\nfunc run(s string) {\nid(s)\n}\n",
+	}, "use.go: pass only hands its parameters on to g", "use_test.go: run only hands its parameters on to id")
 }
 
 func TestCheckReadsEachDirectory(t *testing.T) {
@@ -169,11 +179,11 @@ func TestDuplicatesAndPassThroughs(t *testing.T) {
 	testCheckFile(t, map[string]checkCase{
 		"a body repeats another but for its names and literals": {
 			src:  twoWithOneBody,
-			want: []string{"g repeats the body of f in p.go"},
+			want: []string{"g repeats the body of f at p.go:3"},
 		},
 		"a third copy repeats the first": {
 			src:  twoWithOneBody + strings.Replace(twoWithOneBody[strings.Index(twoWithOneBody, "func g"):], "g", "h", 1),
-			want: []string{"g repeats the body of f in p.go", "h repeats the body of f in p.go"},
+			want: []string{"g repeats the body of f at p.go:3", "h repeats the body of f at p.go:3"},
 		},
 		"a body of one statement repeats nothing": {
 			src: "func f() T {\nreturn T{\n" + strings.Repeat("A: 1,\n", 10) + "}\n}\n\n" +
@@ -195,6 +205,15 @@ func TestDuplicatesAndPassThroughs(t *testing.T) {
 		"a call of a builtin or a conversion is no pass-through": {
 			src: "func f(s []int) int {\nreturn len(s)\n}\n\nfunc g(b []byte) string {\nreturn string(b)\n}\n",
 		},
+		"a call of the receiver itself is no pass-through": {
+			src: "type handler func(int)\n\nfunc (h handler) serve(a int) {\nh(a)\n}\n",
+		},
+		"a call of a field is no pass-through": {
+			src: "type fake struct {\nsend func(int)\n}\n\nfunc (f fake) Send(a int) {\nf.send(a)\n}\n",
+		},
+		"a conversion to a type of the file is no pass-through": {
+			src: "type id string\n\nfunc newID(s string) id {\nreturn id(s)\n}\n",
+		},
 		"a function with no parameter is no pass-through": {
 			src: "func f() {\ng()\n}\n",
 		},
@@ -214,8 +233,7 @@ func TestFailures(t *testing.T) {
 		"func params(a, b int, c, d string, e bool) {}\n" +
 		twoWithOneBody +
 		"func pass(a int) int {\nreturn f(a)\n}\n"
-	failures, err := checkFile("p.go", []byte(src), map[string]string{})
-	claim.Must(t, err)
+	failures := checkFiles(t, map[string]string{"p.go": src})
 
 	var shown strings.Builder
 	for _, f := range failures {
@@ -223,7 +241,7 @@ func TestFailures(t *testing.T) {
 	}
 
 	if len(failures) != 6 {
-		t.Errorf("checkFile found %d failures, want one for each rule:\n%s", len(failures), &shown)
+		t.Errorf("check found %d failures, want one for each rule:\n%s", len(failures), &shown)
 	}
 
 	capture.Text(t, "a file that fails each rule", shown.String())
@@ -251,15 +269,13 @@ func TestLength(t *testing.T) {
 
 func TestLineDirective(t *testing.T) {
 	src := "package p\n\n//line x.go:9000\nfunc f(a, b, c, d, e int) {}\n"
-	failures, err := checkFile("p.go", []byte(src), map[string]string{})
-	claim.Must(t, err)
-
+	failures := checkFiles(t, map[string]string{"p.go": src})
 	if len(failures) != 1 || failures[0].line != 4 {
-		t.Errorf("checkFile = %+v; want one failure, at line 4", failures)
+		t.Errorf("check = %+v; want one failure, at line 4", failures)
 	}
 }
 
-func testCheck(t *testing.T, files map[string]string, want string) {
+func checkFiles(t *testing.T, files map[string]string) []failure {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	for name, src := range files {
@@ -269,12 +285,17 @@ func testCheck(t *testing.T, files map[string]string, want string) {
 	failures, err := check([]string{"."})
 	claim.Must(t, err)
 
+	return failures
+}
+
+func testCheck(t *testing.T, files map[string]string, want ...string) {
+	t.Helper()
 	var got []string
-	for _, f := range failures {
+	for _, f := range checkFiles(t, files) {
 		got = append(got, f.path+": "+f.msg)
 	}
 
-	if !slices.Equal(got, []string{want}) {
+	if !slices.Equal(got, want) {
 		t.Errorf("check failed %q; want %q", got, want)
 	}
 }
@@ -282,16 +303,13 @@ func testCheck(t *testing.T, files map[string]string, want string) {
 func testCheckFile(t *testing.T, cases map[string]checkCase) {
 	for rule, tc := range cases {
 		t.Run(rule, func(t *testing.T) {
-			failures, err := checkFile("p.go", []byte("package p\n\n"+tc.src), map[string]string{})
-			claim.Must(t, err)
-
 			var got []string
-			for _, f := range failures {
+			for _, f := range checkFiles(t, map[string]string{"p.go": "package p\n\n" + tc.src}) {
 				got = append(got, f.msg+strings.Repeat(" (2 points)", f.points-1))
 			}
 
 			if diff := claim.Diff(tc.want, got); diff != "" {
-				t.Errorf("checkFile's failures differ (-want +got):\n%s", diff)
+				t.Errorf("check's failures differ (-want +got):\n%s", diff)
 			}
 		})
 	}
