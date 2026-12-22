@@ -23,13 +23,23 @@ func TestDiffReportsTwoTypesThatEqualAccepts(t *testing.T) {
 
 // With a Comparer in place of the Transformer, go-cmp prints the bytes of a UUID that is in an any.
 func TestDiffShowsUUIDAsText(t *testing.T) {
-	const wantID, gotID = "47506559-8d0b-4c5e-9f0a-3b1f6b1f0001", "47506559-8d0b-4c5e-9f0a-3b1f6b1f0002"
-	want := map[string]any{"id": uuid.MustParse(wantID)}
-	got := map[string]any{"id": uuid.MustParse(gotID)}
-
-	diff := claim.Diff(want, got)
-	if !claim.Holds(strings.Contains(diff, wantID), strings.Contains(diff, gotID)) {
-		t.Errorf("Diff = %s; want both UUIDs as text", diff)
+	// go-cmp splits two strings that share this much text.
+	const wantID, gotID = "019b4a60-0000-7000-8000-00000000000a", "019b4a60-0000-7000-8000-00000000000b"
+	want, got := uuid.MustParse(wantID), uuid.MustParse(gotID)
+	tests := []struct {
+		name string
+		diff string
+	}{
+		{"two UUIDs", claim.Diff(want, got)},
+		{"two pointers to UUIDs", claim.Diff(&want, &got)},
+		{"two UUIDs in an any", claim.Diff(map[string]any{"id": want}, map[string]any{"id": got})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if !claim.Holds(strings.Contains(tt.diff, wantID), strings.Contains(tt.diff, gotID)) {
+				t.Errorf("Diff = %s; want both UUIDs as text", tt.diff)
+			}
+		})
 	}
 }
 
@@ -42,6 +52,15 @@ func TestDiffShowsWhatEqualIgnores(t *testing.T) {
 	got := claim.Diff([]*order{{at: &utc}}, []*order{{at: &est}})
 	if !claim.Holds(strings.Contains(got, "12:00:00 +0000 UTC"), strings.Contains(got, "07:00:00 -0500 EST")) {
 		t.Errorf("Diff = %s; want noon in UTC and 7:00 in EST", got)
+	}
+}
+
+func TestDiffSplitsLongStringsWhereTheyDiffer(t *testing.T) {
+	const shared = "the payment of order 42 was captured at noon by "
+	diff := claim.Diff(shared+"alice", shared+"bob")
+	split := strings.Count(diff, shared) == 1
+	if !claim.Holds(split, strings.Contains(diff, `"alice"`), strings.Contains(diff, `"bob"`)) {
+		t.Errorf("Diff = %s; want the shared text once, then each ending", diff)
 	}
 }
 

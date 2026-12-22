@@ -36,6 +36,10 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+// uuidText is the text of a UUID. go-cmp splits two long strings where they differ, so neither appears whole, unless a
+// Comparer takes their type.
+type uuidText string
+
 // Diff shows how got differs from want, for a test's failure message. It returns "" when [reflect.DeepEqual] reports
 // the two equal. Otherwise, a line from want starts with -, and a line from got with +:
 //
@@ -59,7 +63,8 @@ func Diff[T any](want, got T) string {
 	return cmp.Diff(want, got,
 		// cmp.Diff panics on an unexported field unless an Exporter allows it.
 		cmp.Exporter(func(reflect.Type) bool { return true }),
-		cmp.Transformer("String", uuid.UUID.String),
+		cmp.Transformer("String", func(id uuid.UUID) uuidText { return uuidText(id.String()) }),
+		cmp.Comparer(func(x, y uuidText) bool { return x == y }),
 		cmp.FilterValues(equalMayHide, cmp.Comparer(func(_, _ any) bool { return false })),
 	)
 }
