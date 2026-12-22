@@ -18,7 +18,7 @@ var (
 	void = strings.Fields("area base br col embed hr img input link meta source track wbr")
 )
 
-// attribute matches a name alone, or with a value in one of groups 2 to 4: double-quoted, single-quoted or bare.
+// attribute matches one attribute of an HTML tag, such as hidden or type="submit".
 var attribute = regexp.MustCompile(`([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?`)
 
 func visible(page string) string {
@@ -105,6 +105,7 @@ func (v *viewer) readTag(page string) string {
 func (v *viewer) open(name, attrs string) {
 	values := map[string]string{}
 	for _, m := range attribute.FindAllStringSubmatch(attrs, -1) {
+		// At most one of these three is set, depending on how the value is quoted.
 		values[strings.ToLower(m[1])] = html.UnescapeString(m[2] + m[3] + m[4])
 	}
 

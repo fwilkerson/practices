@@ -9,7 +9,7 @@
 //		capture.Text(t, "a refund of an order that does not exist", "$ shop refund 42\n"+string(out))
 //	}
 //
-// If the test passes, its states replace the ones in its capture, the file testdata/shown/TestCheckout.txtar:
+// When the test passes, Text and Page write the file testdata/shown/TestCheckout.txtar, over any earlier version:
 //
 //	TestCheckout shows each state below. go test writes this file again on each run.
 //	-- an empty cart --
@@ -20,7 +20,7 @@
 //	$ shop refund 42
 //	shop: no order 42. Run shop orders to list them.
 //
-// Check the capture in, and each diff shows how the text changed. Replace an id, a time or anything else that varies
+// Check the file in, and each diff shows how the text changed. Replace an id, a time or anything else that varies
 // between runs before you pass the text.
 package capture
 
@@ -44,7 +44,7 @@ var shown struct {
 	states map[testing.TB][]prose.State
 }
 
-// Text adds what a command printed to t's capture. state says what the user did or saw, such as "an empty cart".
+// Text saves what a command printed. state says what the user did or saw, such as "an empty cart".
 func Text(t testing.TB, state, text string) {
 	t.Helper()
 	shown.Lock()
@@ -68,7 +68,6 @@ func write(t testing.TB) {
 	delete(shown.states, t)
 	shown.Unlock()
 
-	// A failed test may have stopped before it showed every state.
 	if t.Failed() {
 		return
 	}
@@ -78,15 +77,14 @@ func write(t testing.TB) {
 	}
 }
 
-// Page adds the text a user sees on an HTML page to t's capture. It reads no CSS, so it keeps text that only a style
-// sheet hides.
+// Page saves the text a user sees on an HTML page. It ignores CSS, so it also saves text that a style sheet hides.
 func Page(t testing.TB, state, page string) {
 	t.Helper()
 	Text(t, state, visible(page))
 }
 
 func writeFile(path string, body []byte) error {
-	// A new modification time would make go test rerun each package whose tests read the file.
+	// Don't rewrite an unchanged file: go test reruns a package's tests when a file they read has a new timestamp.
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, body) {
 		return nil
 	}
@@ -95,7 +93,7 @@ func writeFile(path string, body []byte) error {
 		return err
 	}
 
-	// Rename a finished file into place, so a test of another package never reads half of one.
+	// Write a temporary file, then rename it to path, so a test that reads path never sees half a file.
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".capture-*")
 	if err != nil {
 		return err
