@@ -53,6 +53,8 @@ func Example() {
 	// the package doc says "at most 3 lines", which the code no longer holds. Change the doc and its row together.
 }
 
-func (report) Error(args ...any) { fmt.Println(args...) }
-func (report) Fatal(args ...any) { fmt.Println(args...) }
-func (report) Helper()           {}
+func (report) Error(args ...any)                 { fmt.Println(args...) }
+func (report) Errorf(format string, args ...any) { fmt.Printf(format+"\n", args...) }
+func (report) Fatal(args ...any)                 { fmt.Println(args...) }
+func (report) Fatalf(format string, args ...any) { fmt.Printf(format+"\n", args...) }
+func (report) Helper()                           {}

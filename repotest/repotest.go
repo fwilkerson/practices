@@ -1,49 +1,51 @@
-// Package repotest holds the tests that check a whole repository by the guide's "Mechanical checks". A project's
-// root test file calls each one it wants:
+// Package repotest holds a repository to the practices guide, with checks that fail go test. One fails on a link to a
+// missing file, and another on a func that nothing calls. Call each check you want from a test at the repository's
+// root:
 //
-//	func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
-//	func TestModern(t *testing.T) { repotest.Modern(t) }
-//	func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
-//	func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
-//	func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
-//	func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md", ".claude/agents/*.md") }
-//	func TestHealth(t *testing.T) { repotest.Health(t, held) }
-//	func TestDead(t *testing.T)   { repotest.Dead(t) }
-//	func TestParams(t *testing.T) { repotest.Params(t) }
-//	func TestAgent(t *testing.T)  { repotest.AgentCheck(t, "go tool layout -l") }
-//	func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
-//
-//	// outside lists the modules that each package may import.
-//	func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
-//	var outside = map[string][]string{"internal/feed": {"github.com/coder/websocket"}}
-//
-//	// TestContext holds the words that every session loads.
-//	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }
-//
-//	// held is the score of each file under 10. Each stays until its failures are fixed.
+//	// held is the score of each file that scores under 10.
 //	var held = map[string]string{"internal/feed/feed.go": "9"}
 //
-//	// unshown is the count of messages in each file that no capture holds.
+//	// unshown counts the messages in each file that no test shows yet.
 //	var unshown = map[string]int{"cmd/feed/main.go": 3}
 //
-// Each test reads the working directory, which go test sets to the test's own directory. So the test file sits at
-// the repository's root. [Style] and [Health] run this module's commands with go tool, so the project's go.mod
-// names both in its tool lines. [Dead] and [Params] run two tools of other modules the same way:
-// golang.org/x/tools/cmd/deadcode and mvdan.cc/unparam. Where go.mod lacks one, the failure names the command that
-// adds it.
+//	// outside lists the modules that each package may import.
+//	var outside = map[string][]string{"internal/feed": {"github.com/coder/websocket"}}
 //
-// [Facts] is the one check a package's own test calls. It holds each number the package doc states to the code:
+//	func TestAgent(t *testing.T)   { repotest.AgentCheck(t) }
+//	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }
+//	func TestDead(t *testing.T)    { repotest.Dead(t) }
+//	func TestGuide(t *testing.T)   { repotest.Guide(t, "docs/guide.md") }
+//	func TestHealth(t *testing.T)  { repotest.Health(t, held) }
+//	func TestLinks(t *testing.T)   { repotest.Links(t, "README.md", ".claude/agents/*.md") }
+//	func TestModern(t *testing.T)  { repotest.Modern(t) }
+//	func TestNames(t *testing.T)   { repotest.Names(t, "README.md", ".claude/agents/*.md") }
+//	func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
+//	func TestParams(t *testing.T)  { repotest.Params(t) }
+//	func TestProse(t *testing.T)   { repotest.ProseAgent(t) }
+//	func TestShown(t *testing.T)   { repotest.Shown(t, unshown) }
+//	func TestStyle(t *testing.T)   { repotest.Style(t, "README.md", "docs/practices.md") }
 //
-//	func TestFacts(t *testing.T) {
-//		repotest.Facts(t, map[string]bool{
-//			"waits 10 s for a reply": wait == 10*time.Second,
-//			"keeps the last 64 KiB":  kept == 64<<10,
-//		})
-//	}
+// A failure says how to fix it, as this one from [Links] does:
+//
+//	README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+//
+// The tests must sit at the root, since each check reads the directory that its test runs in. [Facts] is the
+// exception: each package calls it from a test of its own, to check the numbers in the package doc.
+//
+// Some checks rely on a command that go tool runs, so your go.mod needs a tool line for each:
+//
+//	tool (
+//		github.com/fwilkerson/practices/cmd/agentcheck // AgentCheck
+//		github.com/fwilkerson/practices/cmd/health     // Health
+//		github.com/fwilkerson/practices/cmd/style      // Style
+//		golang.org/x/tools/cmd/deadcode                // Dead
+//		mvdan.cc/unparam                               // Params
+//	)
 package repotest
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,18 +57,18 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// score matches the line go tool health prints for a file under 10: the score, two spaces, then the path.
-var score = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
+// healthScore finds the score and the path in a line such as " 9  order/order.go".
+var healthScore = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
 
-// Dead fails t on a func that no command and no test of the module reaches. deadcode -test lists each one. A func
-// that only another module calls is listed too, until a test or an Example calls it. Its message names the fix.
+// Dead fails t when no command and no test of your module can reach a func. It runs deadcode, which also lists a func
+// that only other modules call. Call such a func from a test or an Example.
 func Dead(t testing.TB) {
 	t.Helper()
-	listed(t, "Delete each func, or call it from a test.", "golang.org/x/tools/cmd/deadcode", "-test", "./...")
+	failOnOutput(t, "Delete each func, or call it from a test.", "golang.org/x/tools/cmd/deadcode", "-test", "./...")
 }
 
-// Guide fails t while the file at path differs from the guide of the practices module that go.mod names. A project's
-// agents read that file, so each judges by the guide at that version. Its message names the fix.
+// Guide fails t when your copy of the practices guide, at path, differs from the guide in the version that your go.mod
+// names. The people and agents who read the copy then follow the same rules as the checks.
 func Guide(t testing.TB, path string) {
 	t.Helper()
 	got, err := os.ReadFile(path)
@@ -78,32 +80,28 @@ func Guide(t testing.TB, path string) {
 	}
 }
 
-// Health fails t when a file's score from go tool health differs from its score in held. held maps each file that
-// scores under 10 to its score, so a file that held omits must score 10. A key is the path that go tool health
-// prints, such as "order/order.go". go tool health skips a generated file, so held never names one. Its message names
-// the fix.
+// Health fails t when a file's score from go tool health differs from its score in held. held lists each
+// file that you accept under 10, by the path that go tool health prints:
+//
+//	repotest.Health(t, map[string]string{"order/order.go": "9"})
+//
+// A file that is not in held must score 10. Health also fails when a file scores higher than held says.
 func Health(t testing.TB, held map[string]string) {
 	t.Helper()
 	out, err := exec.Command("go", "tool", "health", ".").CombinedOutput()
-
-	// The command exits 1 while a file scores under 10. Only a run that printed no score could not run.
 	got := scores(string(out))
+	// The command also exits 1 when a file scores under 10, but then it prints the score.
 	if err != nil && len(got) == 0 {
 		t.Fatalf("go tool health .: %v\n%s", err, out)
 	}
 
-	if len(held) == 0 && len(got) == 0 {
-		return
-	}
-
-	if diff := claim.Diff(held, got); diff != "" {
+	if !maps.Equal(held, got) {
 		t.Errorf("go tool health's scores differ (-held +got):\n%s\n%s\nThe code changed, so fix the code, or bring "+
-			"the rule to the repository's owner. Never raise a held score by hand.", diff, out)
+			"the rule to the repository's owner. Never raise a held score by hand.", claim.Diff(held, got), out)
 	}
 }
 
-// Modern fails t while go fix would change the code, such as to use min or range over an int. Its message names the
-// fix.
+// Modern fails t when go fix would change your code, such as to write a loop as for i := range 3.
 func Modern(t testing.TB) {
 	t.Helper()
 	out, err := exec.Command("go", "fix", "-diff", "./...").CombinedOutput()
@@ -112,17 +110,17 @@ func Modern(t testing.TB) {
 	}
 }
 
-// Params fails t on a parameter that its func never reads, or that every call gives the same value. It fails too on
-// a result that no call reads, or that is always the same value. unparam lists each one. It skips an exported func,
-// which another module may call, and a func whose body is a stub. Its message names the fix.
+// Params fails t on a parameter that its func never reads, or that every call gives the same value. It also fails on a
+// result that no call reads, or that is always the same value. It runs unparam, which skips an exported func, since
+// another module may call it.
 func Params(t testing.TB) {
 	t.Helper()
-	listed(t, "Drop each parameter or result, or use it.", "mvdan.cc/unparam", "./...")
+	failOnOutput(t, "Drop each parameter or result, or use it.", "mvdan.cc/unparam", "./...")
 }
 
-// ProseAgent fails t while .claude/agents/prose.md does not start with the prose agent of the practices module that
-// go.mod names. A project writes its own rules after that text, and ProseAgent does not check them. Its message names
-// the fix.
+// ProseAgent fails t when .claude/agents/prose.md does not start with the prose agent in the version of the practices
+// module that your go.mod names. The prose agent is a Claude Code agent that judges comments and docs. Write your own
+// rules for the agent below that text, where ProseAgent does not look.
 func ProseAgent(t testing.TB) {
 	t.Helper()
 	const path, fix = ".claude/agents/prose.md", "run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
@@ -136,8 +134,9 @@ func ProseAgent(t testing.TB) {
 	}
 }
 
-// Style fails t while go tool style -l finds a problem in the repository's Go files and captures, or in docs. Each of
-// docs is a path or a glob of Markdown files, as [Names] takes them. Its message names the fix.
+// Style fails t when go tool style finds a problem in your Go files, in your captures, or in docs. A capture is a file
+// that package capture writes. Each of docs is the path of a Markdown file or a glob, such as "README.md" or
+// ".claude/agents/*.md", and must match a file.
 func Style(t testing.TB, docs ...string) {
 	t.Helper()
 	args := []string{"tool", "style", "-l", "."}
@@ -156,31 +155,30 @@ func Style(t testing.TB, docs ...string) {
 	}
 }
 
-// listed runs the tool at the import path tool with go tool. It fails t when the tool prints a line to its standard
-// output, since deadcode exits 0 on a finding. On the standard error, go names each module it downloads, which is no
-// finding. t's error holds the lines, then fix, which says how to clear a finding. Where go.mod
-// names no such tool, the error names the command that adds it.
-func listed(t testing.TB, fix, tool string, args ...string) {
+// failOnOutput runs a tool that prints one line for each finding, and nothing when all is well. fix tells the developer
+// how to clear a finding.
+func failOnOutput(t testing.TB, fix, tool string, args ...string) {
 	t.Helper()
-	var found, failed bytes.Buffer
+	var findings, stderr bytes.Buffer
 	cmd := exec.Command("go", append([]string{"tool", tool}, args...)...)
-	cmd.Stdout, cmd.Stderr = &found, &failed
+	cmd.Stdout, cmd.Stderr = &findings, &stderr
 	err := cmd.Run()
 
 	switch {
-	case strings.Contains(failed.String(), "no such tool"):
-		t.Errorf("%sRun go get -tool %s to add it.", &failed, tool)
-	case found.Len() > 0:
-		t.Errorf("%s%s", &found, fix)
+	case strings.Contains(stderr.String(), "no such tool"):
+		t.Errorf("%sRun go get -tool %s to add it.", &stderr, tool)
+	// deadcode exits 0 even when it finds a func, so err alone would miss the finding.
+	case findings.Len() > 0:
+		t.Errorf("%s%s", &findings, fix)
 	case err != nil:
-		t.Errorf("go tool %s: %v\n%s", tool, err, &failed)
+		t.Errorf("go tool %s: %v\n%s", tool, err, &stderr)
 	}
 }
 
-// scores reads the score of each file under 10 from what go tool health printed.
+// scores maps the path of each file under 10 to its score.
 func scores(out string) map[string]string {
 	got := map[string]string{}
-	for _, m := range score.FindAllStringSubmatch(out, -1) {
+	for _, m := range healthScore.FindAllStringSubmatch(out, -1) {
 		got[m[2]] = m[1]
 	}
 

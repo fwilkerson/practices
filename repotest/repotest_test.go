@@ -4,32 +4,42 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
 
+// recorder is a testing.TB that keeps each failure, for a test of what a check reports.
+type recorder struct {
+	testing.TB
+
+	lines []string
+}
+
 // TestCopies runs Guide and ProseAgent on a missing copy, then on a copy that differs.
 func TestCopies(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, state := range []string{"a missing copy", "a copy that differs"} {
-		var got recorder
-		Guide(&got, "docs/guide.md")
-		ProseAgent(&got)
-		if len(got.lines) != 2 {
-			t.Errorf("%s: Guide and ProseAgent reported %q, want a problem each", state, got.lines)
+		got := failures(func(t testing.TB) {
+			Guide(t, "docs/guide.md")
+			ProseAgent(t)
+		})
+		if len(got) != 2 {
+			t.Errorf("%s: Guide and ProseAgent reported %q, want a problem each", state, got)
 		}
 
-		capture.Text(t, state, strings.Join(got.lines, "\n"))
+		capture.Text(t, state, strings.Join(got, "\n"))
 		write(t, ".", "docs/guide.md", "# Guide\n")
 		write(t, ".", ".claude/agents/prose.md", "# Prose\n")
 	}
 }
 
-// TestListed runs listed with a stand-in for the go command, a script that prints what a tool would.
-func TestListed(t *testing.T) {
+// TestFailOnOutput runs failOnOutput with a stand-in for the go command, a script that prints what a tool would.
+func TestFailOnOutput(t *testing.T) {
 	for name, tc := range map[string]struct {
 		script, want string
 	}{
@@ -41,19 +51,21 @@ func TestListed(t *testing.T) {
 		"a missing tool":    {script: "echo 'go: no such tool' >&2; exit 2", want: "Run go get -tool example.com/x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			bin := t.TempDir()
-			write(t, bin, "go", "#!/bin/sh\n"+tc.script+"\n")
-			claim.Must(t, os.Chmod(filepath.Join(bin, "go"), 0o755))
-			t.Setenv("PATH", bin)
-
-			var got recorder
-			listed(&got, "Delete it.", "example.com/x")
-
-			said := strings.Join(got.lines, "\n")
+			fakeGo(t, tc.script)
+			said := strings.Join(failures(func(t testing.TB) { failOnOutput(t, "Delete it.", "example.com/x") }), "\n")
 			if !claim.Holds(strings.Contains(said, tc.want), (said == "") == (tc.want == "")) {
-				t.Errorf("listed reported %q, want %q", said, tc.want)
+				t.Errorf("failOnOutput reported %q, want %q", said, tc.want)
 			}
 		})
+	}
+}
+
+// TestScores reads what go tool health prints: each failure, then the score of each file under 10.
+func TestScores(t *testing.T) {
+	out := "a/b.go:12: f's cognitive complexity is 17\n 9  a/b.go\n 7  c.go\n"
+	want := map[string]string{"a/b.go": "9", "c.go": "7"}
+	if diff := claim.Diff(want, scores(out)); diff != "" {
+		t.Errorf("scores differ (-want +got):\n%s", diff)
 	}
 }
 
@@ -66,13 +78,12 @@ func TestShownReports(t *testing.T) {
 	write(t, root, "testdata/shown/TestGone.txtar", "TestGone shows each state below.\n-- a state --\nHi\n")
 	t.Chdir(root)
 
-	var got recorder
-	Shown(&got, nil)
-	if len(got.lines) != 2 {
-		t.Errorf("Shown reported %q, want a stale capture and a message", got.lines)
+	got := failures(func(t testing.TB) { Shown(t, nil) })
+	if len(got) != 2 {
+		t.Errorf("Shown reported %q, want a stale capture and a message", got)
 	}
 
-	capture.Text(t, "a stale capture, and a message no capture holds", strings.Join(got.lines, "\n"))
+	capture.Text(t, "a stale capture, and a message no capture holds", strings.Join(got, "\n"))
 }
 
 // TestToolChecks runs each check that runs the go command, with a stand-in for it that prints what the tool would.
@@ -94,19 +105,51 @@ func TestToolChecks(t *testing.T) {
 		{"unparam finds a parameter", "echo 'order.go:3:12: total - staff is unused'; exit 1", Params},
 		{"go.mod names no unparam", "echo 'go: no such tool' >&2; exit 2", Params},
 	} {
-		bin := t.TempDir()
-		write(t, bin, "go", "#!/bin/sh\n"+tc.script+"\n")
-		claim.Must(t, os.Chmod(filepath.Join(bin, "go"), 0o755))
-		t.Setenv("PATH", bin)
-
-		var got recorder
-		tc.check(&got)
-		if len(got.lines) == 0 {
+		fakeGo(t, tc.script)
+		got := failures(tc.check)
+		if len(got) == 0 {
 			t.Errorf("%s: the check reported nothing", tc.state)
 		}
 
-		capture.Text(t, tc.state, strings.Join(got.lines, "\n"))
+		capture.Text(t, tc.state, strings.Join(got, "\n"))
 	}
 }
 
+func (r *recorder) Error(args ...any) { r.lines = append(r.lines, fmt.Sprint(args...)) }
+
 func (r *recorder) Errorf(format string, args ...any) { r.Error(fmt.Sprintf(format, args...)) }
+
+func (r *recorder) Fatal(args ...any) {
+	r.Error(args...)
+	runtime.Goexit()
+}
+
+func (r *recorder) Fatalf(format string, args ...any) { r.Fatal(fmt.Sprintf(format, args...)) }
+
+func (*recorder) Helper() {}
+
+// failures returns what check reports. It runs check in a goroutine of its own, which Fatal ends.
+func failures(check func(testing.TB)) []string {
+	var r recorder
+	var wg sync.WaitGroup
+	wg.Go(func() { check(&r) })
+	wg.Wait()
+	return r.lines
+}
+
+// fakeGo puts a shell script in place of the go command until t ends.
+func fakeGo(t *testing.T, script string) {
+	t.Helper()
+	bin := t.TempDir()
+	write(t, bin, "go", "#!/bin/sh\n"+script+"\n")
+	claim.Must(t, os.Chmod(filepath.Join(bin, "go"), 0o755))
+	t.Setenv("PATH", bin)
+}
+
+// write writes body to the file at path under root, and makes the directories above it.
+func write(t *testing.T, root, path, body string) {
+	t.Helper()
+	path = filepath.Join(root, path)
+	claim.Must(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	claim.Must(t, os.WriteFile(path, []byte(body), 0o644))
+}

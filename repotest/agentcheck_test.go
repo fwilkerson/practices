@@ -36,18 +36,17 @@ func TestMissingHooks(t *testing.T) {
 				write(t, root, ".claude/settings.json", tc.settings)
 			}
 
-			got, err := missingHooks(root, tc.checks)
-			claim.Must(t, err)
-
+			t.Chdir(root)
+			got := strings.Join(failures(func(t testing.TB) { AgentCheck(t, tc.checks...) }), "\n")
 			if got != "" {
 				capture.Text(t, name, got)
 			}
 
 			switch {
 			case tc.want == "" && got != "":
-				t.Errorf("missingHooks = %q, want no report", got)
+				t.Errorf("AgentCheck reported %q, want nothing", got)
 			case !strings.Contains(got, tc.want):
-				t.Errorf("missingHooks = %q, want %q", got, tc.want)
+				t.Errorf("AgentCheck reported %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -57,12 +56,14 @@ func TestMissingHooks(t *testing.T) {
 func TestMissingHooksNoJSON(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, ".claude/settings.json", "{")
-	_, err := missingHooks(root, nil)
-	if err == nil {
-		t.Fatal("missingHooks = nil; want an error for settings that are no JSON")
+	t.Chdir(root)
+
+	got := failures(func(t testing.TB) { AgentCheck(t) })
+	if len(got) != 1 {
+		t.Fatalf("AgentCheck reported %q, want one problem for settings that are no JSON", got)
 	}
 
-	capture.Text(t, "settings that are no JSON", err.Error())
+	capture.Text(t, "settings that are no JSON", got[0])
 }
 
 // settingsWith returns a .claude/settings.json that holds hooks, one entry for each event.

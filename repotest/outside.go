@@ -2,6 +2,7 @@ package repotest
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -11,77 +12,93 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// packageLine is the go list format of one package: its module, its path, its imports, then those of its tests.
-const packageLine = `{{.Module.Path}}|{{.ImportPath}}|{{join .Imports " "}}|{{join .TestImports " "}} ` +
-	`{{join .XTestImports " "}}`
+const practicesModule = "github.com/fwilkerson/practices"
 
-// Outside fails t on a package that imports a module which outside does not list for it. A key of outside is the path
-// of a package within the module, such as "internal/feed", or "." for the root. Its value lists the paths of modules,
-// or of packages in them. Outside reads the imports of tests too. The standard library needs no row, and neither does
-// a test that imports the practices module. Outside reads only the files that go builds on the system that runs t. Its
-// message names the fix.
+// goPackage is what go list -json prints for a package.
+type goPackage struct {
+	ImportPath string
+	Module     struct{ Path string }
+
+	Imports, TestImports, XTestImports []string
+}
+
+// Outside fails t when a package imports a module that you have not listed for it. So nobody adds a dependency
+// without a row that a reviewer sees. outside maps a package to the modules it may import:
+//
+//	var outside = map[string][]string{
+//		// The standard library has no WebSocket.
+//		"internal/feed": {"github.com/coder/websocket"},
+//	}
+//
+// A key is the package's path within your module, or "." for the root package. The imports of a package's tests count
+// too. The standard library needs no row, and neither does a test that imports the practices module.
+//
+// Outside reads only the files that go builds on the current system. It misses an import in feed_windows.go when the
+// test runs on a Mac.
 func Outside(t testing.TB, outside map[string][]string) {
 	t.Helper()
-	problems, err := unlisted(".", outside)
+	std, err := goList("std")
 	claim.Must(t, err)
 
-	for _, p := range problems {
-		t.Error(p)
-	}
-}
+	packages, err := goList("./...")
+	claim.Must(t, err)
 
-// foreign returns each of imports, split at spaces, that is not in free and in none of the modules listed.
-func foreign(imports string, free, listed []string) []string {
-	return slices.DeleteFunc(strings.Fields(imports), func(imp string) bool {
-		return slices.Contains(free, imp) || slices.ContainsFunc(listed, func(mod string) bool {
-			return imp == mod || strings.HasPrefix(imp, mod+"/")
-		})
-	})
-}
-
-// goList returns what go list prints to its standard output for args, in the module at root.
-func goList(root string, args ...string) (string, error) {
-	var out, failed bytes.Buffer
-	cmd := exec.Command("go", append([]string{"list"}, args...)...)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = root, &out, &failed
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("go list: %w\n%s", err, &failed)
+	// go list std leaves out C, which cgo provides.
+	free := []string{"C"}
+	for _, p := range std {
+		free = append(free, p.ImportPath)
 	}
 
-	return out.String(), nil
-}
-
-// unlisted returns a problem for each import in the module at root that Outside reports.
-func unlisted(root string, outside map[string][]string) ([]string, error) {
-	std, err := goList(root, "std")
-	if err != nil {
-		return nil, err
-	}
-
-	packages, err := goList(root, "-f", packageLine, "./...")
-	if err != nil {
-		return nil, err
-	}
-
-	// cgo's C is no package that go list names.
-	free := append(strings.Fields(std), "C")
-	var problems []string
-	for line := range strings.Lines(packages) {
-		parts := strings.Split(strings.TrimSpace(line), "|")
-		module, pkg := parts[0], "."
-		if within, ok := strings.CutPrefix(parts[1], module+"/"); ok {
-			pkg = within
+	for _, p := range packages {
+		key := "."
+		if within, ok := strings.CutPrefix(p.ImportPath, p.Module.Path+"/"); ok {
+			key = within
 		}
 
-		listed := append([]string{module}, outside[pkg]...)
-		tests := append([]string{"github.com/fwilkerson/practices"}, listed...)
-		found := slices.Concat(foreign(parts[2], free, listed), foreign(parts[3], free, tests))
+		allowed := append([]string{p.Module.Path}, outside[key]...)
+		inTests := append([]string{practicesModule}, allowed...)
+		found := slices.Concat(
+			notIn(allowed, p.Imports), notIn(inTests, p.TestImports), notIn(inTests, p.XTestImports))
 		slices.Sort(found)
 		for _, imp := range slices.Compact(found) {
-			problems = append(problems, fmt.Sprintf("%s imports %s: use the standard library, or list the module for "+
-				"%q in outside, with the reason in a comment above it.", parts[1], imp, pkg))
+			if !slices.Contains(free, imp) {
+				t.Errorf("%s imports %s: use the standard library, or list the module for %q in outside, with the "+
+					"reason in a comment above it.", p.ImportPath, imp, key)
+			}
+		}
+	}
+}
+
+func goList(pattern string) ([]goPackage, error) {
+	var out, failed bytes.Buffer
+	cmd := exec.Command("go", "list", "-json=ImportPath,Module,Imports,TestImports,XTestImports", pattern)
+	cmd.Stdout, cmd.Stderr = &out, &failed
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, &failed)
+	}
+
+	var packages []goPackage
+	for dec := json.NewDecoder(&out); dec.More(); {
+		var p goPackage
+		if err := dec.Decode(&p); err != nil {
+			return nil, fmt.Errorf("go list: %w", err)
+		}
+
+		packages = append(packages, p)
+	}
+
+	return packages, nil
+}
+
+// notIn returns the imports that are in none of modules.
+func notIn(modules, imports []string) []string {
+	var found []string
+	for _, imp := range imports {
+		holdsImport := func(mod string) bool { return imp == mod || strings.HasPrefix(imp, mod+"/") }
+		if !slices.ContainsFunc(modules, holdsImport) {
+			found = append(found, imp)
 		}
 	}
 
-	return problems, nil
+	return found
 }

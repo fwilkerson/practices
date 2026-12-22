@@ -1,7 +1,7 @@
 package repotest
 
 import (
-	"fmt"
+	"errors"
 	"go/parser"
 	"go/token"
 	"maps"
@@ -13,24 +13,34 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// Facts fails t for each fact the package doc states that the code no longer holds. facts maps a phrase of the
-// doc to whether the code still holds it. One row is "waits 10 s": wait == 10*time.Second. It fails for a phrase
-// the doc no longer holds too, so no row outlives its sentence. A package's own test calls it, since go test runs
-// that test in the package's directory.
+// Facts fails t when the package doc states a fact, such as a timeout, that the code no longer holds. Call it from a
+// test of the package itself. facts maps a phrase of the doc to whether the code still agrees:
+//
+//	repotest.Facts(t, map[string]bool{"waits 10 s for a reply": wait == 10*time.Second})
+//
+// Facts also fails for a phrase that the package doc does not hold, so change the doc and its phrase together.
 func Facts(t testing.TB, facts map[string]bool) {
 	t.Helper()
-	problems, err := staleFacts(".", facts)
+	doc, err := packageDoc()
 	claim.Must(t, err)
 
-	for _, p := range problems {
-		t.Error(p)
+	for _, phrase := range slices.Sorted(maps.Keys(facts)) {
+		switch {
+		case !strings.Contains(doc, onOneLine(phrase)):
+			t.Errorf("the package doc no longer says %q. State it there, or drop its row.", phrase)
+		case !facts[phrase]:
+			t.Errorf("the package doc says %q, which the code no longer holds. Change the doc and its row together.",
+				phrase)
+		}
 	}
 }
 
-// packageDoc returns the package doc of dir's Go files, test files aside. Each run of space in it is one space.
-func packageDoc(dir string) (string, error) {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-	var words []string
+// onOneLine lets Facts find a phrase that a line break of the doc splits.
+func onOneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+func packageDoc() (string, error) {
+	files, _ := filepath.Glob("*.go")
+	var docs []string
 	for _, file := range files {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
@@ -41,35 +51,13 @@ func packageDoc(dir string) (string, error) {
 			return "", err
 		}
 
-		words = append(words, strings.Fields(parsed.Doc.Text())...)
+		docs = append(docs, parsed.Doc.Text())
 	}
 
-	if len(words) == 0 {
-		return "", fmt.Errorf("no Go file in %s has a package doc", dir)
+	doc := onOneLine(strings.Join(docs, " "))
+	if doc == "" {
+		return "", errors.New("no Go file in . has a package doc")
 	}
 
-	return strings.Join(words, " "), nil
-}
-
-// staleFacts returns a problem for each phrase of facts that maps to false, or that dir's package doc lacks. A
-// phrase may cross a line break of the doc. A directory with no package doc is an error.
-func staleFacts(dir string, facts map[string]bool) ([]string, error) {
-	doc, err := packageDoc(dir)
-	if err != nil {
-		return nil, err
-	}
-
-	var problems []string
-	for _, phrase := range slices.Sorted(maps.Keys(facts)) {
-		switch {
-		case !strings.Contains(doc, strings.Join(strings.Fields(phrase), " ")):
-			problems = append(problems, fmt.Sprintf("the package doc no longer says %q. State it there, or drop "+
-				"its row.", phrase))
-		case !facts[phrase]:
-			problems = append(problems, fmt.Sprintf("the package doc says %q, which the code no longer holds. "+
-				"Change the doc and its row together.", phrase))
-		}
-	}
-
-	return problems, nil
+	return doc, nil
 }

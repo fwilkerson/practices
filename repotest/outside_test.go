@@ -45,8 +45,10 @@ replace (
 	write(t, root, "till/till_test.go", "package till\n\nimport (\n\t_ \"example.com/log/sub\"\n"+
 		"\t_ \"github.com/fwilkerson/practices/sub\"\n)\n")
 
-	got, err := unlisted(root, map[string][]string{".": {"example.com/logger"}, "cart": {"example.com/log"}})
-	claim.Must(t, err)
+	t.Chdir(root)
+	got := failures(func(t testing.TB) {
+		Outside(t, map[string][]string{".": {"example.com/logger"}, "cart": {"example.com/log"}})
+	})
 
 	const fix = ": use the standard library, or list the module for "
 	const end = " in outside, with the reason in a comment above it."
@@ -57,7 +59,7 @@ replace (
 		"example.com/shop/till imports example.com/log/sub" + fix + `"till"` + end,
 	}
 	if diff := claim.Diff(want, got); diff != "" {
-		t.Errorf("unlisted's problems differ (-want +got):\n%s", diff)
+		t.Errorf("Outside's problems differ (-want +got):\n%s", diff)
 	}
 
 	capture.Text(t, "four imports of modules that no row lists", strings.Join(got, "\n"))

@@ -1,14 +1,11 @@
 package repotest
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -18,57 +15,46 @@ import (
 	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
-// AgentCheck fails t while .claude/settings.json lacks an entry that runs go tool agentcheck for a hook event. checks
-// lists the project's own checks, each a command line that agentcheck runs on the changed Go files. The project's
-// go.mod names agentcheck in its tool lines. Its message prints the entries to add.
+// AgentCheck fails t until .claude/settings.json has Claude Code run go tool agentcheck. An agent then learns which
+// style rules it broke right after it edits a file. The failure prints the settings to add.
+//
+// checks are your project's own commands for agentcheck to run on the changed Go files, such as "go tool layout -l".
 func AgentCheck(t testing.TB, checks ...string) {
 	t.Helper()
-	missing, err := missingHooks(".", checks)
-	claim.Must(t, err)
-
-	if missing != "" {
-		t.Error(missing)
-	}
-}
-
-// missingHooks returns what AgentCheck reports for the settings under root, or "" when they hold every entry.
-func missingHooks(root string, checks []string) (string, error) {
 	var settings struct {
 		Hooks map[string][]agenthook.Entry `json:"hooks"`
 	}
 
-	data, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json"))
+	data, err := os.ReadFile(".claude/settings.json")
 	if err == nil {
 		err = json.Unmarshal(data, &settings)
 	}
 
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf(".claude/settings.json: %w", err)
+		t.Fatalf(".claude/settings.json: %v", err)
 	}
 
-	want := agenthook.Entries(checks)
 	missing := map[string][]agenthook.Entry{}
-	for event, entry := range want {
-		same := func(h agenthook.Entry) bool { return reflect.DeepEqual(h, entry) }
-		if !slices.ContainsFunc(settings.Hooks[event], same) {
-			missing[event] = []agenthook.Entry{entry}
+	for event, want := range agenthook.Entries(checks) {
+		isWant := func(e agenthook.Entry) bool { return reflect.DeepEqual(e, want) }
+		if !slices.ContainsFunc(settings.Hooks[event], isWant) {
+			missing[event] = []agenthook.Entry{want}
 		}
 	}
 
 	if len(missing) == 0 {
-		return "", nil
+		return
 	}
 
-	var entries bytes.Buffer
+	// json.MarshalIndent would print the && of a command as \u0026\u0026.
+	var entries strings.Builder
 	enc := json.NewEncoder(&entries)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(map[string]any{"hooks": missing}); err != nil {
-		return "", err
-	}
+	claim.Must(t, enc.Encode(map[string]any{"hooks": missing}))
 
 	events := strings.Join(slices.Sorted(maps.Keys(missing)), ", ")
-	return fmt.Sprintf(".claude/settings.json runs no go tool agentcheck for %s. Add these entries to its hooks, "+
-		"in place of any that runs it now. An agent then learns which rules each tool call broke:\n%s", events,
-		entries.String()), nil
+	t.Errorf(".claude/settings.json runs no go tool agentcheck for %s. Add these entries to its hooks, "+
+		"in place of any that runs it now. An agent then learns which rules each tool call broke:\n%s",
+		events, &entries)
 }

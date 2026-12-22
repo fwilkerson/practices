@@ -2,6 +2,7 @@ package repotest
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -9,11 +10,16 @@ import (
 	"github.com/fwilkerson/practices/internal/prose"
 )
 
-// Shown fails t when the count of messages that no capture holds, in a file of the module, differs from its count in
-// held. A message is a string literal that the program can show its user, and go tool prose -unshown lists each one.
-// held maps each file that holds such a message to its count, so a file that held omits must hold none. A project
-// that adopts this check holds every count at first, and lowers each as its tests capture more. Shown also fails on a
-// capture that no test of its package is named for. Its message names the fix.
+// Shown fails t when your program can print a message that no test shows, such as "no order %d" in a call of
+// fmt.Errorf. A test shows a message when it passes the program's output to package capture. go tool prose -unshown
+// lists the messages left.
+//
+// held maps a file to its count of such messages, and a file that is not in held must have none:
+//
+//	repotest.Shown(t, map[string]int{"cmd/feed/main.go": 3})
+//
+// Start with the counts that the first failure prints, and lower each as your tests show more. Shown also fails on a
+// capture whose test you renamed or deleted.
 func Shown(t testing.TB, held map[string]int) {
 	t.Helper()
 	_, unshown, err := prose.Unshown(".")
@@ -32,20 +38,16 @@ func Shown(t testing.TB, held map[string]int) {
 		got[l.Path]++
 	}
 
-	if len(held) == 0 && len(got) == 0 {
-		return
-	}
-
-	if diff := claim.Diff(held, got); diff != "" {
-		var listed strings.Builder
+	if !maps.Equal(held, got) {
+		var added strings.Builder
 		for _, l := range unshown {
 			if got[l.Path] > held[l.Path] {
-				fmt.Fprintf(&listed, "%s:%d: %q\n", l.Path, l.Line, l.Text)
+				fmt.Fprintf(&added, "%s:%d: %q\n", l.Path, l.Line, l.Text)
 			}
 		}
 
 		t.Errorf("the count of messages that no capture holds differs (-held +got):\n%s\n%sShow each new message "+
 			"in a test, with package capture, or end its line with %s if no user sees it. Where a count fell, "+
-			"lower it in held.", diff, &listed, prose.Internal)
+			"lower it in held.", claim.Diff(held, got), &added, prose.Internal)
 	}
 }
