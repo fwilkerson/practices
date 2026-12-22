@@ -79,6 +79,13 @@ func TestVisible(t *testing.T) {
 		"a tag over two lines":                              {"<a\nhref=\"/\">Home</a>", "Home\n"},
 		"a hidden span ends at its end tag, not at a slash": {"<p>a<span hidden/>b</span>c</p>", "ac\n"},
 		"a line break in the source is a space":             {"<p>Pay\nnow</p>", "Pay now\n"},
+		"a value in place of the placeholder":               {`<label>Name <input value="Ada" placeholder="Your name"></label>`, "Name Ada\n"},
+		"a value that a browser does not draw":              {`<p><input type=checkbox value="on"> Gift</p><input type=password value="x" placeholder="Password">`, "Gift\nPassword\n"},
+		"a textarea's text in place of the placeholder":     {`<textarea placeholder="Note">Ring twice</textarea>`, "Ring twice\n"},
+		"a textarea keeps its lines":                        {"<label>\n Note\n <textarea>Ring  twice\nNo nuts</textarea></label>", "Note Ring  twice\nNo nuts\n"},
+		"a button apart from the text beside it":            {"<p>Soup<button>Add</button><button>Remove</button>$9</p>", "Soup Add Remove $9\n"},
+		"no password, whatever the case of its type":        {`<input type="PASSWORD" value="x" placeholder="Password">`, "Password\n"},
+		"no hidden input, whatever the case of its type":    {`<p>Hi<input type="Hidden" value="x"></p>`, "Hi\n"},
 		"no noscript":                                       {"<noscript><p>Turn on JavaScript</p></noscript><p>Hi</p>", "Hi\n"},
 	} {
 		if got, err := visible(tc.page); err != nil || got != tc.want {

@@ -1,27 +1,26 @@
 // Package capture saves the text a program showed its user in a test, so a reviewer can read it as that user would.
-// The test names each state it reached:
+// Name each state the test reaches:
 //
 //	func TestCheckout(t *testing.T) {
-//		_, page := diner.Get(t, "/cart")
-//		capture.Page(t, "an empty cart", page)
+//		rec := httptest.NewRecorder()
+//		shop.ServeHTTP(rec, httptest.NewRequest("GET", "/cart", nil))
+//		capture.Page(t, "an empty cart", rec.Body.String())
 //
 //		out, _ := exec.Command("shop", "refund", "42").CombinedOutput()
 //		capture.Text(t, "a refund of an order that does not exist", "$ shop refund 42\n"+string(out))
 //	}
 //
-// When the test passes, [Text] and [Page] write the file testdata/shown/TestCheckout.txtar, over any earlier version:
+// When the test passes, [Text] and [Page] write testdata/shown/TestCheckout.txtar:
 //
 //	TestCheckout shows each state below. go test writes this file again on each run.
 //	-- an empty cart --
-//	Your cart
 //	Your cart is empty.
-//	Find a restaurant
 //	-- a refund of an order that does not exist --
 //	$ shop refund 42
 //	shop: no order 42. Run shop orders to list them.
 //
-// Check the file in, and each diff shows how the text changed. An id or a time would change the file on every run.
-// In your test, swap each for a fixed value first:
+// Check the file in, and each diff shows how the text changed. An id or a time would change the file on every run, so
+// swap each for a fixed value:
 //
 //	out = strings.ReplaceAll(out, orderID, "ORDER-ID")
 //	capture.Text(t, "a new order", out)
@@ -47,7 +46,8 @@ var shown struct {
 	states map[testing.TB][]prose.State
 }
 
-// Page saves the text a user sees on an HTML page. It ignores CSS, so it also saves text that a style sheet hides.
+// Page saves the text a user sees on a web page, given its HTML. That includes the title and the text in form fields,
+// but no hidden field or password. Page also saves text that CSS hides.
 func Page(t testing.TB, state, page string) {
 	t.Helper()
 	text, err := visible(page)
@@ -58,7 +58,7 @@ func Page(t testing.TB, state, page string) {
 	Text(t, state, text)
 }
 
-// Text saves what a command printed. state says what the user did or saw, such as "an empty cart".
+// Text saves what a program printed. state says what the user did or saw, such as "an empty cart".
 func Text(t testing.TB, state, text string) {
 	t.Helper()
 	shown.Lock()

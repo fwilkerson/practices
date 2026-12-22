@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -11,64 +12,65 @@ var blocks = strings.Fields(`address article aside blockquote body br caption dd
 	figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html legend li main nav ol option p pre section
 	summary table tbody td tfoot th thead title tr ul`)
 
+// \pZ also matches the non-breaking space of "Fish&nbsp;&amp; chips".
+var spaces = regexp.MustCompile(`[\s\v\x{85}\pZ]+`)
+
 type viewer struct {
 	lines []string
-	line  strings.Builder
+	line  string
 }
 
 func (v *viewer) addText(s string, inPre bool) {
 	if !inPre {
-		v.line.WriteString(s)
-		return
+		s = spaces.ReplaceAllString(s, " ")
+		if v.line == "" || strings.HasSuffix(v.line, " ") {
+			s = strings.TrimPrefix(s, " ")
+		}
 	}
 
 	for i, line := range strings.Split(s, "\n") {
 		if i > 0 {
-			v.endLine(inPre)
+			v.endLine()
 		}
 
-		v.line.WriteString(line)
+		v.line += line
 	}
 }
 
-func (v *viewer) endLine(inPre bool) {
-	line := strings.TrimRight(v.line.String(), " \t\r")
-	if !inPre {
-		line = strings.Join(strings.Fields(line), " ")
+func (v *viewer) endLine() {
+	if strings.TrimSpace(v.line) != "" {
+		v.lines = append(v.lines, strings.TrimRight(v.line, " \t\r"))
 	}
 
-	if strings.TrimSpace(line) != "" {
-		v.lines = append(v.lines, line)
-	}
-
-	v.line.Reset()
+	v.line = ""
 }
 
 func (v *viewer) read(n *html.Node, inPre bool) {
-	switch {
-	case n.Type == html.TextNode:
+	if n.Type == html.TextNode {
 		v.addText(n.Data, inPre)
 		return
-	case unseen(n):
+	}
+
+	if unseen(n) {
 		return
 	}
 
-	isBlock := slices.Contains(blocks, n.Data)
-	if isBlock {
-		v.endLine(inPre)
-	}
-
-	inPre = inPre || n.Data == "pre"
-	if label := inputLabel(n); label != "" {
-		v.addText(" "+label+" ", inPre)
-	}
-
+	v.separate(n)
+	v.addText(fieldText(n), false)
 	for child := range n.ChildNodes() {
-		v.read(child, inPre)
+		v.read(child, inPre || n.Data == "pre" || n.Data == "textarea")
 	}
 
-	if isBlock {
-		v.endLine(inPre)
+	v.separate(n)
+}
+
+// separate keeps the text of n apart from the text beside it, as in "<p>Soup<button>Add</button></p>".
+func (v *viewer) separate(n *html.Node) {
+	switch {
+	case slices.Contains(blocks, n.Data):
+		v.endLine()
+	case slices.Contains([]string{"button", "input", "textarea"}, n.Data):
+		v.addText(" ", false)
 	}
 }
 
@@ -82,17 +84,26 @@ func attribute(n *html.Node, key string) string {
 	return ""
 }
 
-// inputLabel returns the text a browser draws inside a form control: a button's value, or a placeholder.
-func inputLabel(n *html.Node) string {
-	if n.Data == "input" && slices.Contains([]string{"submit", "button", "reset"}, attribute(n, "type")) {
-		return attribute(n, "value")
+// fieldText returns the text that a browser draws in a form field from its attributes: the value, or the placeholder.
+func fieldText(n *html.Node) string {
+	switch n.Data {
+	case "input":
+		noText := []string{"checkbox", "color", "file", "image", "password", "radio", "range"}
+		drawn := !slices.Contains(noText, strings.ToLower(attribute(n, "type")))
+		if value := attribute(n, "value"); drawn && value != "" {
+			return value
+		}
+	case "textarea":
+		if n.FirstChild != nil {
+			return ""
+		}
 	}
 
 	return attribute(n, "placeholder")
 }
 
 func unseen(n *html.Node) bool {
-	if n.Data == "input" && attribute(n, "type") == "hidden" {
+	if n.Data == "input" && strings.EqualFold(attribute(n, "type"), "hidden") {
 		return true
 	}
 
@@ -108,6 +119,6 @@ func visible(page string) (string, error) {
 
 	var v viewer
 	v.read(doc, false)
-	v.endLine(false)
+	v.endLine()
 	return strings.Join(v.lines, "\n") + "\n", nil
 }

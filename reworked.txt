@@ -1,5 +1,5 @@
 . 2026-12-22
-capture 2026-12-20
+capture 2026-12-22
 claim 2026-12-22
 cmd/adopt 2026-12-22
 cmd/guide 2026-12-22
