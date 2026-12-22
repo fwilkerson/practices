@@ -26,6 +26,7 @@ func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 
 func TestPositions(t *testing.T) {
 	claim.Must(t, style.Walk(".", func(path string, src []byte) error {
+		// The + keeps this file from holding the text that the test fails on.
 		if bytes.Contains(src, []byte("fset"+".Position(")) {
 			t.Errorf("%s calls Position, which a //line directive can send past the end of the file. "+
 				"Call PositionFor(pos, false).", path)

@@ -10,9 +10,6 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
-// unshown is the count of messages in each file that no capture holds.
-var unshown = map[string]int{}
-
 func TestDead(t *testing.T) { repotest.Dead(t) }
 
 // TestFetch fails on a file that go get refuses, such as one whose name holds a quote. A project then cannot
@@ -33,5 +30,5 @@ func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestParams(t *testing.T) { repotest.Params(t) }
 func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
-func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
+func TestShown(t *testing.T)  { repotest.Shown(t, nil) }
 func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "guide.md", "prose.md") }
