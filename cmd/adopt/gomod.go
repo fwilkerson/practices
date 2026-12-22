@@ -131,9 +131,10 @@ func (p project) requiredVersion() (string, error) {
 		}
 	}
 
-	// Go ignores the version of a module that go.mod replaces, such as v0.0.0, so adopt must not refuse that version.
+	// Go ignores the version of a module that go.mod replaces, such as v0.0.0, so adopt must not refuse that version. A
+	// replace line that names a version replaces only that one.
 	for _, r := range file.Replace {
-		if r.Old.Path == module {
+		if r.Old == (mod{Path: module}) || r.Old == (mod{module, version}) {
 			version = cmp.Or(p.version, version)
 		}
 	}

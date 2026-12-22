@@ -38,7 +38,7 @@
 // In prose.md, a comment line ends the agent's text. adopt writes over what is above that line. The project's rules go
 // below it, under "This project", and adopt keeps them.
 //
-// Where a root test calls repotest, adopt writes no root test. It prints each check that a new style_test.go or
+// Where a root test imports repotest, adopt writes no root test. It prints each check that a new style_test.go or
 // arch_test.go would call and no root test calls. Where a root test of the project declares a name that a new root test
 // needs, such as TestLinks, the new one is TestLinks2.
 //
@@ -56,7 +56,7 @@
 //   - a go.mod that requires another version of this module than adopt's own
 //   - a CLAUDE.md that it cannot read
 //   - a root test that it cannot parse
-//   - a style_test.go that calls no repotest
+//   - a style_test.go, where no root test imports repotest
 //   - a docs/guide.md that is no copy of the guide
 //   - a .claude/agents/prose.md without the comment line that ends the agent's text
 //

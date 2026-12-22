@@ -257,7 +257,8 @@ func TestCommand(t *testing.T) {
 	}
 }
 
-// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. TestAdoptRefuses holds the one it refuses.
+// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. It refuses a
+// replace line for a version that go.mod does not require. TestAdoptRefuses holds the plain refusal.
 func TestOtherVersion(t *testing.T) {
 	t.Parallel()
 	for name, mod := range map[string]string{
@@ -270,6 +271,12 @@ func TestOtherVersion(t *testing.T) {
 		if err := (project{root: root, version: "v0.9.0"}).refuseOtherVersion(); err != nil {
 			t.Errorf("a go.mod that requires %s: %v, want no refusal", name, err)
 		}
+	}
+
+	root := t.TempDir()
+	write(t, root, "go.mod", "module shop\n\nrequire "+module+" v0.7.0\n\nreplace "+module+" v0.5.0 => ./practices\n")
+	if err := (project{root: root, version: "v0.9.0"}).refuseOtherVersion(); err == nil {
+		t.Error("a go.mod that requires v0.7.0 and replaces only v0.5.0: no error, want a refusal")
 	}
 }
 
