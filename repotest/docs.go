@@ -21,7 +21,7 @@ var linkTarget = regexp.MustCompile(`\]\((?:<([^<>]+)>|([^)\s]+))`)
 // fileImport finds the @ of "Read @docs/guide.md", and none in dev@example.com.
 var fileImport = regexp.MustCompile("(^|\\s)@[~./\\w]")
 
-// codeSpan finds a code span within one line, such as `x`, “x“ or ```x```.
+// codeSpan finds a code span within one line, between one, two or three backticks.
 var codeSpan = regexp.MustCompile("```.+?```|``.+?``|`[^`]*`")
 
 type doc struct{ path, text string }
