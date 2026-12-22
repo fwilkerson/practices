@@ -2,8 +2,7 @@ TestAdoptKeeps shows each state below. go test writes this file again on each ru
 -- a module with files of its own --
 $ go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
 wrote docs/guide.md
-wrote .claude/agents/prose.md
 tell agents in CLAUDE.md to read docs/guide.md before they write Go code
-no root test calls repotest.ProseAgent: add it as go doc github.com/fwilkerson/practices/repotest shows
+no root test calls repotest.Modern: add it as go doc github.com/fwilkerson/practices/repotest shows
 no root test calls repotest.Outside: add it as go doc github.com/fwilkerson/practices/repotest shows
 run go test . at the root, and fix what it finds

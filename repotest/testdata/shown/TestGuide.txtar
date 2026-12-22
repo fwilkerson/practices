@@ -1,0 +1,5 @@
+TestGuide shows each state below. go test writes this file again on each run.
+-- a missing copy --
+open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
+-- a copy that differs --
+docs/guide.md differs from the guide: run go tool guide > docs/guide.md

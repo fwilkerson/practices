@@ -40,7 +40,6 @@ func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.m
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
 func TestParams(t *testing.T) { repotest.Params(t) }
-func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
 func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
 func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
 `

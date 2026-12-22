@@ -8,7 +8,6 @@ go.mod tool lines     go tool guide        prints guide.md
                       go tool health       scores each file from 10 to 1, by six counted rules
                       go tool style        the rules gofmt leaves out, fixed where it can
                       go tool size         lines of code, test and comment for each directory
-                      go tool prose        the pieces of text that the prose agent has yet to judge
 
 go run                cmd/adopt            sets a project up with the rest of this table
 
@@ -30,7 +29,6 @@ wrote arch_test.go
 wrote README.md
 wrote docs/practices.md
 wrote docs/guide.md
-wrote .claude/agents/prose.md
 wrote CLAUDE.md
 run go test . at the root, and fix what it finds
 ```
@@ -41,7 +39,6 @@ It also adds this module to `go.mod`, and one `tool` line for each command:
 tool (
 	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
-	github.com/fwilkerson/practices/cmd/prose
 	github.com/fwilkerson/practices/cmd/size
 	github.com/fwilkerson/practices/cmd/style
 	golang.org/x/tools/cmd/deadcode
@@ -132,7 +129,6 @@ func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.m
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
 func TestParams(t *testing.T) { repotest.Params(t) }
-func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
 func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
 func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
 ```
@@ -191,47 +187,10 @@ The project keeps a copy of the guide, so its reviewers and agents read the rule
 `go tool guide > docs/guide.md`, and run that again after each upgrade of this module. `repotest.Guide` fails until
 you do.
 
-## Judge the prose
+## Save what your program shows
 
-`.claude/agents/prose.md` is an agent for Claude Code that judges each kind of text as its reader:
-
-- a comment, as a developer who has the code open
-- a doc, as a developer who is new to the code
-- the text a program shows, as the program's user
-
-It corrects each comment that fails, in its file, and touches no code. It reports each doc and each shown line that
-fails, with a replacement where it has one. The agent that wrote the text takes the replacement or writes its own fix.
-After two rounds, it brings what still fails to you.
-
-`go tool prose` lists the pieces that the agent has yet to judge, so it never judges unchanged text twice:
-
-```text
-$ go tool prose . > pieces.txt
-$ cat pieces.txt
-comment  order/order.go:10  bb795229cb465ee9
-doc      README.md:3  485c045bd19a450d
-shown    order/testdata/shown/TestRefund.txtar:3  77ab0c9d1e2f3a45
-```
-
-Ask Claude Code to run the `prose` agent on the pieces in `pieces.txt`, and save its reply to `reply.txt`. Then record
-each piece that it passed:
-
-```text
-$ go tool prose -record pieces.txt < reply.txt
-2 passed, and are recorded. 1 failed.
-```
-
-The next run lists each comment the agent corrected, so a fresh run judges the correction. It leaves any other piece
-out until its text changes, or the code a comment is about, or the agent's tests for its
-reader. The record lives in your cache directory, so each worktree and session on the machine shares it, and no review
-or merge ever sees it. `go doc ./cmd/prose` says what each kind of piece is.
-
-[`labels.md`](labels.md) holds pieces that agents wrote, each with a person's verdict. `go tool prose -labels
-labels.md` prints its test items without verdicts, for the `prose` agent to judge. `go tool prose -score labels.md`
-compares the agent's replies with the verdicts. Keep a change to [`prose.md`](prose.md) when the agent then fails
-more of the person's fails. Drop it when the agent fails any more of the person's passes.
-
-A test shows the agent what the program shows its user, with package [`capture`](capture):
+A test saves the text that your program shows its user, with package [`capture`](capture). Then a reviewer or an agent
+can read each error and each page as that user would, and a diff shows how the text changed:
 
 ```go
 func TestRefund(t *testing.T) {
@@ -240,26 +199,18 @@ func TestRefund(t *testing.T) {
 }
 ```
 
-When the test passes, it writes `testdata/shown/TestRefund.txtar` in its package's directory. Check that file in. Each
-of its lines is a piece that `go tool prose` lists, for the agent to judge as the program's user. `capture.Page` takes
-the HTML of a page, and keeps the text that a user sees.
+When the test passes, it writes `testdata/shown/TestRefund.txtar` in its package's directory. Check that file in.
+`capture.Page` takes the HTML of a page, and keeps the text that a user sees.
 
-`repotest.Shown` fails when a file's count of messages that no capture holds differs from its count in `unshown`. A
-message is a string constant that the code passes to text a user sees, such as an argument of `fmt.Errorf`.
-`go tool prose -unshown` lists each one:
+`repotest.Shown` fails when a file holds more messages that no test shows than `unshown` allows, or fewer. A message is
+a string that the code shows a user, such as an argument of `fmt.Errorf`. The failure lists each new one:
 
 ```text
-$ go tool prose -unshown
 order/order.go:31: "no order %d"
-Show each message in a test, with package capture, or end its line with //prose:internal if no user sees it.
+Show each new message in a test, with package capture, or end its line with //prose:internal if no user sees it.
 ```
 
 `unshown` starts empty, so the first `go test` prints each file's count to hold. Lower a count as your tests show more.
-
-Every project gets the same text, down to a comment line that says so. Write your own rules below that line, under
-"This project", such as the words your project gives a meaning, or other text to judge. In a root test,
-`repotest.ProseAgent` fails when the text above the line is behind the version your `go.mod` names. `adopt` brings it
-up to date, and keeps your rules.
 
 ## Fix style before a commit
 

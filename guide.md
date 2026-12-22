@@ -143,7 +143,6 @@ Decide by what to fix when the code disagrees with it.
 |--------------------------------------------|---------------------------|----------------------|
 | what the code is                           | README or the package doc | fix the doc          |
 | a rule a reviewer would reject a commit on | `docs/practices.md`       | fix the code         |
-| a rule that only prose can break           | `.claude/agents/prose.md` | fix the prose        |
 | why one package has its rule               | that package's doc        | fix the doc          |
 | a reason no package owns                   | a decisions log           | revisit the decision |
 | something true only because an AI works    | `CLAUDE.md`               | fix the instruction  |

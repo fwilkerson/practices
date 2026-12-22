@@ -11,18 +11,29 @@ import (
 )
 
 // Shown fails t when your program can print a message that no test shows, such as "no order %d" in a call of
-// fmt.Errorf. A test shows a message when it passes the program's output to package capture. go tool prose -unshown
-// lists the messages left.
+// fmt.Errorf. A test shows a message when it passes the program's output to package capture.
 //
 // held maps a file to its count of such messages, and a file that is not in held must have none:
 //
 //	repotest.Shown(t, map[string]int{"cmd/feed/main.go": 3})
 //
-// Start with the counts that the first failure prints, and lower each as your tests show more. Shown also fails on a
-// capture whose test you renamed or deleted.
+// Start with the counts that the first failure prints, and lower each as your tests show more. To list the messages
+// of a file, drop its row and run the test. Shown also fails on a capture whose test you renamed or deleted.
+//
+// A message is a string constant with a letter in it, in a Go file that is neither a test nor generated. It goes
+// unchanged to code that shows text:
+//
+//   - a func of fmt, log or testing that prints, such as fmt.Errorf
+//   - errors.New, http.Error, and a usage of package flag
+//   - panic, print and println
+//   - a func of your module that passes its parameter, or a field, on to one of these
+//
+// A capture holds a message when one state of the capture holds the message's text, with anything in place of a verb
+// such as %d. To leave out a message that no user sees, write the comment //prose:internal on its line or the line
+// above.
 func Shown(t testing.TB, held map[string]int) {
 	t.Helper()
-	_, unshown, err := prose.Unshown(".")
+	unshown, err := prose.Unshown(".")
 	claim.Must(t, err)
 
 	stale, err := prose.Stale(".")

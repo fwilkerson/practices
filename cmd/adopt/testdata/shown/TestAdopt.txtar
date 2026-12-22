@@ -6,7 +6,6 @@ wrote arch_test.go
 wrote README.md
 wrote docs/practices.md
 wrote docs/guide.md
-wrote .claude/agents/prose.md
 wrote CLAUDE.md
 run go test . at the root, and fix what it finds
 -- a second run, with nothing behind --

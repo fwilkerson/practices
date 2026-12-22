@@ -363,17 +363,17 @@ func (l loaded) sinks(n ast.Node, fl flow) []shownArg {
 	return args
 }
 
-// Unshown returns each literal of the module at root that counts as a message, and those of them that no capture
-// holds. The doc of command prose states what counts, and when a capture holds one.
-func Unshown(root string) (counted, unshown []Literal, err error) {
-	root, err = filepath.Abs(root)
+// Unshown returns each message of the module at root that no capture holds, by path and line. The doc of
+// repotest.Shown says what a message is, and when a capture holds one.
+func Unshown(root string) ([]Literal, error) {
+	root, err := filepath.Abs(root)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	pkgs, err := loadModule(root)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	fl := flow{params: map[string]map[int]bool{}, fields: map[string]bool{}}
@@ -385,19 +385,21 @@ func Unshown(root string) (counted, unshown []Literal, err error) {
 	}
 
 	captures, err := readCaptures(root)
+	if err != nil {
+		return nil, err
+	}
+
+	var unshown []Literal
 	for _, p := range pkgs {
 		for _, l := range p.literals(fl, root) {
-			counted = append(counted, l)
 			if !slices.ContainsFunc(captures, l.heldBy) {
 				unshown = append(unshown, l)
 			}
 		}
 	}
 
-	byPlace := func(a, b Literal) int { return cmp.Or(strings.Compare(a.Path, b.Path), a.Line-b.Line) }
-	slices.SortFunc(counted, byPlace)
-	slices.SortFunc(unshown, byPlace)
-	return counted, unshown, err
+	slices.SortFunc(unshown, func(a, b Literal) int { return cmp.Or(strings.Compare(a.Path, b.Path), a.Line-b.Line) })
+	return unshown, nil
 }
 
 // boundLiteral returns the variable and the func literal of n, where n gives one variable a func literal, as in

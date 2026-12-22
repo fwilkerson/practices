@@ -20,7 +20,6 @@
 //	func TestNames(t *testing.T)   { repotest.Names(t, "README.md", ".claude/agents/*.md") }
 //	func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 //	func TestParams(t *testing.T)  { repotest.Params(t) }
-//	func TestProse(t *testing.T)   { repotest.ProseAgent(t) }
 //	func TestShown(t *testing.T)   { repotest.Shown(t, unshown) }
 //	func TestStyle(t *testing.T)   { repotest.Style(t, "README.md", "docs/practices.md") }
 //
@@ -119,22 +118,6 @@ func Modern(t testing.TB) {
 func Params(t testing.TB) {
 	t.Helper()
 	failOnOutput(t, "Drop each parameter or result, or use it.", "mvdan.cc/unparam", "./...")
-}
-
-// ProseAgent fails t when .claude/agents/prose.md does not start with the prose agent in the version of the practices
-// module that your go.mod names. The prose agent is a Claude Code agent that judges comments and docs. Write your own
-// rules for the agent below that text, where ProseAgent does not look.
-func ProseAgent(t testing.TB) {
-	t.Helper()
-	const path, fix = ".claude/agents/prose.md", "run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
-	got, err := os.ReadFile(path)
-	switch {
-	case err != nil:
-		t.Errorf("%v: %s", err, fix)
-	case !strings.HasPrefix(string(got), practices.ProseAgent):
-		t.Errorf("%s does not start with the practices module's prose agent: %s. That writes over each line above the "+
-			"file's comment line, and keeps the project's own rules below it.", path, fix)
-	}
 }
 
 // Style fails t when go tool style finds a problem in your Go files, in your captures, or in docs. A capture is a file

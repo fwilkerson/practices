@@ -1,7 +1,0 @@
-TestCopies shows each state below. go test writes this file again on each run.
--- a missing copy --
-open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
-open .claude/agents/prose.md: no such file or directory: run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt
--- a copy that differs --
-docs/guide.md differs from the guide: run go tool guide > docs/guide.md
-.claude/agents/prose.md does not start with the practices module's prose agent: run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt. That writes over each line above the file's comment line, and keeps the project's own rules below it.

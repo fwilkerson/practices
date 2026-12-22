@@ -7,7 +7,6 @@
 //	wrote README.md
 //	wrote docs/practices.md
 //	wrote docs/guide.md
-//	wrote .claude/agents/prose.md
 //	wrote CLAUDE.md
 //	run go test . at the root, and fix what it finds
 //
@@ -18,7 +17,6 @@
 //   - arch_test.go: a root test that calls repotest.Outside, for the project to add its own rules to
 //   - docs/guide.md: the guide, as go tool guide prints it
 //   - docs/practices.md: a start for the project's own rules, which add to the guide
-//   - .claude/agents/prose.md: an agent that judges each kind of text as its reader, then the project's own rules
 //   - CLAUDE.md: a line that tells agents to read the guide, where the module had no such file
 //   - README.md: a title alone, since the root test reads the file
 //
@@ -34,9 +32,6 @@
 //
 // adopt never changes a README.md, a CLAUDE.md, a docs/practices.md or an arch_test.go that the module already has.
 // Where that CLAUDE.md does not name docs/guide.md, adopt asks for a line that does.
-//
-// In prose.md, a comment line ends the agent's text. adopt writes over what is above that line. The project's rules go
-// below it, under "This project", and adopt keeps them.
 //
 // Where a root test imports repotest, adopt writes no root test. It prints each check that a new style_test.go or
 // arch_test.go would call and no root test calls. Where a root test of the project declares a name that a new root test
@@ -58,7 +53,6 @@
 //   - a root test that it cannot parse
 //   - a style_test.go, where no root test imports repotest
 //   - a docs/guide.md that is no copy of the guide
-//   - a .claude/agents/prose.md without the comment line that ends the agent's text
 //
 // Where go get cannot fetch this module, or go mod tidy cannot load the project, adopt also leaves each file as it was.
 package main
@@ -110,7 +104,7 @@ func (p project) adopt() error {
 		return err
 	}
 
-	if err := cmp.Or(p.refuseOtherVersion(), p.refuseOwnGuide(), p.refuseOwnProse()); err != nil {
+	if err := cmp.Or(p.refuseOtherVersion(), p.refuseOwnGuide()); err != nil {
 		return err
 	}
 
@@ -124,7 +118,7 @@ func (p project) adopt() error {
 	}
 
 	// addTools ran go mod tidy too, but before the root tests imported repotest.
-	steps = append(steps, p.startDocs, p.tidy, p.updateGuide, p.updateProse, p.instructAgents, p.printUncalled)
+	steps = append(steps, p.startDocs, p.tidy, p.updateGuide, p.instructAgents, p.printUncalled)
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return err

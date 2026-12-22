@@ -37,7 +37,8 @@ func Captures(root string) ([]string, error) {
 }
 
 // Text yields each line of text in the Markdown file or the capture at path, which holds src, with the line's number.
-// It yields an empty line between two pieces, so no sentence runs from one piece into the next. A line of a Markdown
+// It yields an empty line between two paragraphs or list items, so no sentence runs from one into the
+// next. A line of a Markdown
 // file comes as plain words. A code span is one word. A list mark, a quote mark, an emphasis mark and a link's target
 // are left out. A row of a table is no text. A line of a capture comes as its clauses, each followed by an empty line,
 // as captureText splits them.

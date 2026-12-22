@@ -20,22 +20,17 @@ type recorder struct {
 	lines []string
 }
 
-// TestCopies runs Guide and ProseAgent on a missing copy, then on a copy that differs.
-func TestCopies(t *testing.T) {
+// TestBrokenModule runs the two checks that go list reads the module for, on a go.mod that go refuses.
+func TestBrokenModule(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, state := range []string{"a missing copy", "a copy that differs"} {
-		got := failures(func(t testing.TB) {
-			Guide(t, "docs/guide.md")
-			ProseAgent(t)
-		})
-		if len(got) != 2 {
-			t.Errorf("%s: Guide and ProseAgent reported %q, want a problem each", state, got)
-		}
-
-		capture.Text(t, state, strings.Join(got, "\n"))
-		write(t, ".", "docs/guide.md", "# Guide\n")
-		write(t, ".", ".claude/agents/prose.md", "# Prose\n")
+	write(t, ".", "go.mod", "modul example.com/shop\n")
+	got := failures(func(t testing.TB) { Outside(t, nil) })
+	got = append(got, failures(func(t testing.TB) { Shown(t, nil) })...)
+	if len(got) != 2 {
+		t.Errorf("Outside and Shown reported %q, want a problem each", got)
 	}
+
+	capture.Text(t, "a go.mod that go refuses", strings.Join(got, "\n"))
 }
 
 // TestFailOnOutput runs failOnOutput with a stand-in for the go command, a script that prints what a tool would.
@@ -57,6 +52,22 @@ func TestFailOnOutput(t *testing.T) {
 				t.Errorf("failOnOutput reported %q, want %q", said, tc.want)
 			}
 		})
+	}
+}
+
+// TestGuide runs Guide on a missing copy, then on a copy that differs.
+func TestGuide(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, state := range []string{"a missing copy", "a copy that differs"} {
+		got := failures(func(t testing.TB) {
+			Guide(t, "docs/guide.md")
+		})
+		if len(got) != 1 {
+			t.Errorf("%s: Guide reported %q, want one problem", state, got)
+		}
+
+		capture.Text(t, state, strings.Join(got, "\n"))
+		write(t, ".", "docs/guide.md", "# Guide\n")
 	}
 }
 

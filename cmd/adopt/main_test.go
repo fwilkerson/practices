@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 )
@@ -23,8 +22,7 @@ func TestAdopt(t *testing.T) {
 	t.Parallel()
 	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
 	want := "wrote style_test.go\nwrote arch_test.go\nwrote README.md\nwrote docs/practices.md\n" +
-		"wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
-		"wrote CLAUDE.md\n" + last
+		"wrote docs/guide.md\nwrote CLAUDE.md\n" + last
 	first := adopt(t, root)
 	if diff := claim.Diff(want, first); diff != "" {
 		t.Errorf("the first run's output differs (-want +got):\n%s", diff)
@@ -35,10 +33,6 @@ func TestAdopt(t *testing.T) {
 	body := read(t, root, "CLAUDE.md")
 	if !claim.Holds(strings.HasPrefix(body, "# shop\n"), strings.Contains(body, "\nRead [docs/guide.md]")) {
 		t.Errorf("CLAUDE.md = %s; want the module's name, and a line that has agents read the guide", body)
-	}
-
-	if agent := read(t, root, proseFile); agent != practices.ProseAgent+"\n## This project\n" {
-		t.Errorf("%s = %s; want the agent's text, then an empty section for the project's rules", proseFile, agent)
 	}
 
 	passes(t, root)
@@ -70,12 +64,12 @@ func TestAdoptKeeps(t *testing.T) {
 		"README.md":         "# Shop\n\nOurs.\n",
 		"docs/practices.md": "# Practices\n\nOurs.\n",
 		"rules_test.go": strings.ReplaceAll(fmt.Sprintf(testSource, "shop"),
-			"func TestProse(t *testing.T)  { repotest.ProseAgent(t) }\n", ""),
+			"func TestModern(t *testing.T) { repotest.Modern(t) }\n", ""),
 	}
 	root := scratch(t, kept)
-	want := "wrote docs/guide.md\nwrote .claude/agents/prose.md\n" +
+	want := "wrote docs/guide.md\n" +
 		"tell agents in CLAUDE.md to read docs/guide.md before they write Go code\n" +
-		"no root test calls repotest.ProseAgent: add it as go doc " + module + "/repotest shows\n" +
+		"no root test calls repotest.Modern: add it as go doc " + module + "/repotest shows\n" +
 		"no root test calls repotest.Outside: add it as go doc " + module + "/repotest shows\n" +
 		last
 	out := adopt(t, root)
@@ -113,31 +107,6 @@ func TestAdoptNames(t *testing.T) {
 	passes(t, root)
 }
 
-// TestAdoptProse runs adopt on a prose agent that is behind, which holds a rule of the project's own.
-func TestAdoptProse(t *testing.T) {
-	t.Parallel()
-	const (
-		// mark is practices.ProseMark in full. A project's file holds it, so adopt finds the project's rules by no
-		// other line.
-		mark = "<!-- The practices module owns each line above, and adopt writes over them. This project's own " +
-			"rules go below. -->\n"
-		rule = "## This project\n\nA price is a usual word.\n"
-	)
-	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
-	write(t, root, proseFile, "An older agent.\n"+mark+rule)
-
-	adopt(t, root)
-	if diff := claim.Diff(practices.ProseAgent+rule, read(t, root, proseFile)); diff != "" {
-		t.Errorf("%s differs (-want +got):\n%s", proseFile, diff)
-	}
-
-	passes(t, root)
-	write(t, root, proseFile, strings.Replace(read(t, root, proseFile), "Judge", "Read", 1))
-	if err := exec.Command("go", "-C", root, "test", "-run", "TestProse", ".").Run(); err == nil {
-		t.Errorf("go test passed with a changed line above the mark in %s", proseFile)
-	}
-}
-
 // TestAdoptRefuses holds that a refusal, or a go command that fails, leaves each file as it was.
 func TestAdoptRefuses(t *testing.T) {
 	t.Parallel()
@@ -149,10 +118,6 @@ func TestAdoptRefuses(t *testing.T) {
 		"a guide of the project's own": {
 			files: map[string]string{"go.mod": "module shop\n", "docs/guide.md": "# User guide\n"},
 			want:  "docs/guide.md is the project's own",
-		},
-		"a prose agent of the project's own": {
-			files: map[string]string{"go.mod": "module shop\n", proseFile: "# Prose\n"},
-			want:  proseFile + " is the project's own",
 		},
 		"a CLAUDE.md that is a directory": {
 			files: map[string]string{"go.mod": "module shop\n", "CLAUDE.md/notes": ""},

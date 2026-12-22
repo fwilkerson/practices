@@ -18,7 +18,6 @@ import (
 var toolPaths = []string{
 	module + "/cmd/guide",
 	module + "/cmd/health",
-	module + "/cmd/prose",
 	module + "/cmd/size",
 	module + "/cmd/style",
 	"golang.org/x/tools/cmd/deadcode", // repotest.Dead runs it
