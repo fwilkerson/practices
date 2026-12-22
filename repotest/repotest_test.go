@@ -60,6 +60,20 @@ func TestFailOnOutput(t *testing.T) {
 	}
 }
 
+// TestModernStderr holds that what go fix prints to standard error is no finding, and is shown when go fix fails.
+func TestModernStderr(t *testing.T) {
+	for script, want := range map[string]string{
+		"echo 'go: downloading x v1.0.0' >&2": "",
+		"echo 'cannot load x' >&2; exit 1":    "exit status 1\ncannot load x",
+	} {
+		fakeGo(t, script)
+		said := strings.Join(failures(Modern), "\n")
+		if !claim.Holds(strings.Contains(said, want), (said == "") == (want == "")) {
+			t.Errorf("%s: Modern reported %q, want %q", script, said, want)
+		}
+	}
+}
+
 // TestScores reads what go tool health prints: each failure, then the score of each file under 10.
 func TestScores(t *testing.T) {
 	out := "a/b.go:12: f's cognitive complexity is 17\n 9  a/b.go\n 7  c.go\n"

@@ -102,9 +102,13 @@ func Health(t testing.TB, held map[string]string) {
 // Modern fails t when go fix would change your code, such as to write a loop as for i := range 3.
 func Modern(t testing.TB) {
 	t.Helper()
-	out, err := exec.Command("go", "fix", "-diff", "./...").CombinedOutput()
+	var stderr bytes.Buffer
+	cmd := exec.Command("go", "fix", "-diff", "./...")
+	cmd.Stderr = &stderr
+	// go fix prints its progress to standard error, such as "go: downloading x v1.0.0".
+	out, err := cmd.Output()
 	if err != nil || len(out) > 0 {
-		t.Errorf("go fix -diff ./...: %v\n%s\nRun go fix ./... to apply the changes.", err, out)
+		t.Errorf("go fix -diff ./...: %v\n%s%s\nRun go fix ./... to apply the changes.", err, out, &stderr)
 	}
 }
 
