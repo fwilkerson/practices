@@ -12,7 +12,6 @@ import (
 	"github.com/fwilkerson/practices/internal/style"
 )
 
-// TestCaptures plants a capture in a package, and files beside it that are no capture.
 func TestCaptures(t *testing.T) {
 	root := t.TempDir()
 	for _, path := range []string{"shop/testdata/shown/TestShop/a_case.txtar", "shop/testdata/shown/notes.md",
@@ -41,7 +40,6 @@ func TestStale(t *testing.T) {
 	}
 }
 
-// TestText counts the long sentences of a Markdown file and of a capture, by the line each starts on.
 func TestText(t *testing.T) {
 	words := func(n int) string { return strings.Repeat("word ", n) }
 	for name, tc := range map[string]struct {
@@ -76,7 +74,6 @@ func TestText(t *testing.T) {
 	}
 }
 
-// TestUnshown plants a module with each kind of literal, then a capture that holds some of them.
 func TestUnshown(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27\n")
@@ -138,7 +135,6 @@ func Run(id int, name string) error {
 	}
 }
 
-// write writes body to the file at path under root, and makes the directories above it.
 func write(t *testing.T, root, path, body string) {
 	t.Helper()
 	path = filepath.Join(root, path)

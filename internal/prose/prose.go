@@ -1,38 +1,47 @@
-// Package prose reads the text of a module's docs and captures. A capture is a file that package capture writes, with
-// what a test saw the program show its user. Package prose also finds each message that no capture holds:
+// Package prose reads the text that a Go module holds for people: its Markdown files, and the messages that its
+// programs show. This lists each sentence of a README that has too many words:
 //
-//	for line, text := range prose.Text("README.md", src) {
-//		// line 12, "The rest runs in one process."
+//	for _, p := range style.LongSentences(prose.Text("README.md", src), style.LongInMarkdown) {
+//		fmt.Printf("README.md:%d: %s\n", p.Line, p.Msg)
 //	}
 //
-//	unshown, err := prose.Unshown(".")
-//	// unshown[0] is {Path: "order/order.go", Line: 31, Text: "no order %d", Format: true}
+// # Captures
+//
+// A capture is a file that saves what a test saw a program show its user, so that a reviewer can read it. TestRefund
+// saves its capture as testdata/shown/TestRefund.txtar, in the directory of its package:
+//
+//	TestRefund shows each state below. go test writes this file again on each run.
+//	-- a refund of an order that does not exist --
+//	$ shop refund 42
+//	shop: no order 42. Run shop orders to list them.
+//
+// Package capture writes the file, with the path from [CaptureFile] and the content from [Capture]. [Captures] lists
+// the captures of a module, and [Stale] lists those whose test is gone. [Unshown] lists the messages in the code that
+// no capture shows.
 package prose
 
-import (
-	"io/fs"
-	"path/filepath"
-	"strings"
-)
+import "iter"
 
-// walk calls visit with the path of each file under root, or with root alone when it is a file. It skips vendor, and
-// each directory whose name starts with . or _. It enters testdata, which holds the captures.
-func walk(root string, visit func(path string) error) error {
-	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case !d.IsDir():
-			return visit(path)
-		case path == root:
-			return nil
-		case strings.HasPrefix(d.Name(), "."), strings.HasPrefix(d.Name(), "_"), d.Name() == "vendor":
-			return filepath.SkipDir
-		}
+// Text returns the lines of a Markdown file or a capture, each with its line number and without its markup. Pass them
+// to style.LongSentences, which counts the words of each sentence:
+//
+//	line of the file                       what Text yields
+//	See [the guide](guide.md) for *more*.  "See [the guide for more."
+//	Run `go tool style -l` first.          "Run code first."
+//	## Refunds                             ""
+//
+// An empty line ends a sentence. Text yields one for each heading, table row and line of code, and for each line of an
+// HTML comment or a front matter. It also yields one before each list item, with the item's line number.
+//
+// In a capture, a sentence ends with its line, or at a colon or semicolon that a space follows. So Text yields each
+// such part on its own, and an empty line after it.
+//
+// Text reads src, and never opens path. It takes src for a capture if path is a .txtar file under testdata/shown, and
+// for Markdown otherwise.
+func Text(path string, src []byte) iter.Seq2[int, string] {
+	if isCapture(path) {
+		return captureText(string(src))
+	}
 
-		return nil
-	})
+	return markdownText(string(src))
 }
-
-// words is s with each run of space made one space, so a message matches a capture that wraps it.
-func words(s string) string { return strings.Join(strings.Fields(s), " ") }

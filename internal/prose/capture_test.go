@@ -7,8 +7,6 @@ import (
 	"golang.org/x/mod/module"
 )
 
-// TestCaptureFile holds that go get takes the capture of a test of any name. It refuses a module that holds a file
-// whose name has a character such as a quote.
 func TestCaptureFile(t *testing.T) {
 	for test, want := range map[string]string{
 		"TestRefund":                             "testdata/shown/TestRefund.txtar",

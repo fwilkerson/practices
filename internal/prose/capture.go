@@ -5,7 +5,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"io/fs"
+	"iter"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,27 +14,24 @@ import (
 	"unicode"
 )
 
-// A capture is a file of captureDir, under the directory of its test's package, whose name ends in captureExt.
-const captureDir, captureExt = "testdata/shown", ".txtar"
+const captureDir, captureExt = "testdata/shown/", ".txtar"
 
-// fetchedMarks holds each character but a letter that go get takes in a file's path.
-const fetchedMarks = "/!#$%&()+,-.=@[]^_{}~ 0123456789"
+var (
+	stateLine = regexp.MustCompile(`^-- (.*) --$`)
 
-// stateLine matches the line that starts a state of a capture, and holds the state's name.
-var stateLine = regexp.MustCompile(`^-- (.*) --$`)
+	// clauseEnd splits "read cart: open cart.json: no such file" into three clauses, and leaves 12:30 whole.
+	clauseEnd = regexp.MustCompile(`[:;] `)
+)
 
-// State is one state of a capture: its name, and the text that the program showed its user in it.
+// State is one thing that a test saw the program show. Name says what the user did or saw, such as "an empty cart".
 type State struct{ Name, Text string }
 
-// shownLine is a line of a capture's state, which is not blank, and its number.
-type shownLine struct {
-	line  int
-	text  string
-	state string
+type captureLine struct {
+	number      int
+	state, text string
 }
 
-// Capture returns the text of a capture that test wrote, which holds states in their order. Its first line names
-// test. Each state starts with a line that holds its name between two pairs of dashes, as a txtar archive's file does.
+// Capture returns the content of the capture of a test, with the states in the order given. The package doc shows one.
 func Capture(test string, states []State) []byte {
 	b := fmt.Appendf(nil, "%s shows each state below. go test writes this file again on each run.\n", test)
 	for _, s := range states {
@@ -46,47 +44,94 @@ func Capture(test string, states []State) []byte {
 	return b
 }
 
-// CaptureFile returns the path of the capture that test writes, under the directory of test's package. test is a
-// name as testing.T's Name returns it. An underscore stands for each character that go get refuses in a file's name,
-// such as a quote, so a module can hold the capture. A dash starts each part of the path that is empty, or starts
-// with a dot or an underscore. Go and [Captures] skip a directory whose name starts so, and filepath.Join drops an
-// empty part.
+// CaptureFile returns the path of the capture of a test, from the directory of the test's package. test is the name
+// that t.Name returns:
+//
+//	TestRefund                testdata/shown/TestRefund.txtar
+//	TestRefund/a_user's_card  testdata/shown/TestRefund/a_user_s_card.txtar
+//	TestInit/.kiln/kiln.json  testdata/shown/TestInit/-.kiln/kiln.json.txtar
+//
+// An underscore replaces each character that go get refuses in a file name, such as a quote. So two subtests get the
+// same path if their names differ only in such characters.
 func CaptureFile(test string) string {
-	parts := strings.Split(strings.ReplaceAll(strings.Map(fetched, test), "./", "_/"), "/")
+	// go get refuses a module that holds a file with any other character in its name, such as a quote.
+	const accepted = "/!#$%&()+,-.=@[]^_{}~ 0123456789"
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || strings.ContainsRune(accepted, r) {
+			return r
+		}
+
+		return '_'
+	}, test)
+
+	// go get also refuses a directory whose name ends in a period.
+	name = strings.ReplaceAll(name, "./", "_/")
+
+	parts := strings.Split(name, "/")
 	for i, part := range parts {
-		if part == "" || strings.ContainsRune("._", rune(part[0])) {
+		// Captures never looks in a directory such as .kiln, and a file with no name would be a bare ".txtar".
+		if part == "" || strings.ContainsAny(part[:1], "._") {
 			parts[i] = "-" + part
 		}
 	}
 
-	return filepath.Join(filepath.FromSlash(captureDir), filepath.Join(parts...)+captureExt)
+	return filepath.FromSlash(captureDir + strings.Join(parts, "/") + captureExt)
 }
 
-// Stale returns the path of each capture under root whose test no test file of its package declares. A test that
-// is renamed or deleted leaves such a capture, which no run writes again.
-func Stale(root string) ([]string, error) {
-	var stale []string
-	err := walk(root, func(path string) error {
-		if !isCapture(path) {
-			return nil
+// Captures returns the path of each capture under root. It skips each directory that is named vendor, or whose name
+// starts with . or _. root may also be a file, and Captures then returns it if it is a capture.
+func Captures(root string) ([]string, error) {
+	var captures []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
 
-		dir, name, _ := strings.Cut(filepath.ToSlash(path), captureDir+"/")
+		// The root may be ".", which starts with a dot too.
+		if d.IsDir() && path != root {
+			if name := d.Name(); strings.ContainsAny(name[:1], "._") || name == "vendor" {
+				return filepath.SkipDir
+			}
+		}
+
+		if !d.IsDir() && isCapture(path) {
+			captures = append(captures, path)
+		}
+
+		return nil
+	})
+
+	return captures, err
+}
+
+// Stale returns the path of each capture under root whose test you renamed or deleted. go test leaves such a file in
+// place. Stale looks for the test's func in the package's _test.go files, so it does not notice a subtest that is gone.
+func Stale(root string) ([]string, error) {
+	captures, err := Captures(root)
+	if err != nil {
+		return nil, err
+	}
+
+	var stale []string
+	for _, path := range captures {
+		// TestCart in the directory shop wrote shop/testdata/shown/TestCart/an_empty_cart.txtar.
+		dir, name, _ := strings.Cut(filepath.ToSlash(path), captureDir)
 		test, _, _ := strings.Cut(strings.TrimSuffix(name, captureExt), "/")
-		declared, err := declaresTest(filepath.FromSlash(dir+"."), test)
+		declared, err := declaresTest(filepath.FromSlash(dir), test)
+		if err != nil {
+			return nil, err
+		}
+
 		if !declared {
 			stale = append(stale, path)
 		}
+	}
 
-		return err
-	})
-
-	return stale, err
+	return stale, nil
 }
 
-// captureLines returns each line of a state in src, a capture, that is not blank.
-func captureLines(src string) []shownLine {
-	var lines []shownLine
+func captureLines(src string) []captureLine {
+	var lines []captureLine
 	state := ""
 	for i, line := range strings.Split(src, "\n") {
 		if m := stateLine.FindStringSubmatch(line); m != nil {
@@ -94,15 +139,28 @@ func captureLines(src string) []shownLine {
 			continue
 		}
 
+		// The first line is the header that Capture writes, and not the program's text.
 		if i > 0 && strings.TrimSpace(line) != "" {
-			lines = append(lines, shownLine{line: i + 1, text: line, state: state})
+			lines = append(lines, captureLine{number: i + 1, state: state, text: line})
 		}
 	}
 
 	return lines
 }
 
-// declaresTest reports whether a test file in dir declares a func named test.
+func captureText(src string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		for _, l := range captureLines(src) {
+			for _, clause := range clauseEnd.Split(l.text, -1) {
+				// The empty line keeps the words of two clauses from being counted as one sentence.
+				if !yield(l.number, clause) || !yield(l.number, "") {
+					return
+				}
+			}
+		}
+	}
+}
+
 func declaresTest(dir, test string) (bool, error) {
 	files, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
 	for _, file := range files {
@@ -122,47 +180,6 @@ func declaresTest(dir, test string) (bool, error) {
 	return false, nil
 }
 
-// fetched returns r where go get takes r in a file's path, and an underscore elsewhere. The rule is that of
-// module.CheckFilePath, in golang.org/x/mod: a letter, or a character of fetchedMarks.
-func fetched(r rune) rune {
-	if unicode.IsLetter(r) || strings.ContainsRune(fetchedMarks, r) {
-		return r
-	}
-
-	return '_'
-}
-
-// isCapture reports whether the file at path is a capture.
 func isCapture(path string) bool {
-	return strings.HasSuffix(path, captureExt) && strings.Contains(filepath.ToSlash(path), captureDir+"/")
-}
-
-// readCaptures returns the lines of each capture under root, by state, with each run of space made one space. A
-// state's lines join into one text, so a message that spans lines matches.
-func readCaptures(root string) ([]string, error) {
-	var states []string
-	err := walk(root, func(path string) error {
-		if !isCapture(path) {
-			return nil
-		}
-
-		src, err := os.ReadFile(path)
-		by := map[string][]string{}
-		var order []string
-		for _, l := range captureLines(string(src)) {
-			if _, ok := by[l.state]; !ok {
-				order = append(order, l.state)
-			}
-
-			by[l.state] = append(by[l.state], l.text)
-		}
-
-		for _, s := range order {
-			states = append(states, words(strings.Join(by[s], " ")))
-		}
-
-		return err
-	})
-
-	return states, err
+	return strings.HasSuffix(path, captureExt) && strings.Contains(filepath.ToSlash(path), captureDir)
 }

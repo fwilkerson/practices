@@ -1,55 +1,85 @@
 package prose
 
 import (
+	"iter"
 	"regexp"
 	"strings"
 )
 
-// listItem matches the line that starts an item of a Markdown list.
-var listItem = regexp.MustCompile(`^\s*([-*+]|\d+[.)])\s`)
+var (
+	codeSpan = regexp.MustCompile("`[^`]+`")
+	listMark = regexp.MustCompile(`^\s*([-*+]|\d+[.)])\s`)
 
-// lineKind is what a line of a Markdown file is to markdownText.
+	// markup matches the "- " of a list item, the "> " of a quote, the "](guide.md)" of a link, and each * or _.
+	markup = regexp.MustCompile(`^\s*([-*+]|\d+[.)]|>)\s+|\]\([^)]*\)|[*_]`)
+)
+
 type lineKind int
 
 const (
-	skipped lineKind = iota // a line that is no text, which ends the sentence before it
-	prose                   // a line of a paragraph, or the next line of a list item
-	item                    // the first line of a list item
+	skipped   lineKind = iota // ## Refunds
+	paragraph                 // A refund takes two days.
+	listItem                  // - A refund takes two days.
 )
 
-// markdown is the state of a Markdown file read line by line. Each bool says whether the line before is in a block
-// of its kind, or is blank. code also holds after a blank line outside a list, where an indented line starts a code
-// block.
 type markdown struct {
 	fence Fence
 
-	front, comment, code, list, blank bool
+	inFrontMatter, inComment, inList bool
+
+	afterBlank   bool
+	indentIsCode bool // false right below a paragraph, whose next line may be indented
 }
 
-// kind reads line, the line of index i, and returns what it is.
 func (m *markdown) kind(i int, line string) lineKind {
 	trimmed := strings.TrimSpace(line)
-	blank, indented := m.blank, strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
-	m.blank = trimmed == ""
+	indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+	afterBlank := m.afterBlank
+	m.afterBlank = trimmed == ""
 	switch {
-	case i == 0 && trimmed == "---", m.front && trimmed == "---":
-		m.front = i == 0
-	case m.front:
+	case i == 0 && trimmed == "---":
+		m.inFrontMatter = true
+	case m.inFrontMatter:
+		m.inFrontMatter = trimmed != "---"
 	case m.fence.Holds(line):
-	case m.comment, strings.HasPrefix(trimmed, "<!--"):
-		m.comment = !strings.Contains(trimmed, "-->")
-	case m.blank:
-		m.code = m.code || !m.list
-	case indented && m.code:
+	case m.inComment, strings.HasPrefix(trimmed, "<!--"):
+		m.inComment = !strings.Contains(trimmed, "-->")
+	case trimmed == "":
+		// In a list, an indented line after a blank one is a paragraph of the item.
+		m.indentIsCode = m.indentIsCode || !m.inList
+	case indented && m.indentIsCode:
 	case strings.HasPrefix(trimmed, "#"):
-		m.code, m.list = false, false
-	case listItem.MatchString(line):
-		m.code, m.list = false, true
-		return item
+		m.indentIsCode, m.inList = false, false
+	case listMark.MatchString(line):
+		m.indentIsCode, m.inList = false, true
+		return listItem
 	default:
-		m.code, m.list = false, m.list && (indented || !blank)
-		return prose
+		m.indentIsCode, m.inList = false, m.inList && (indented || !afterBlank)
+		return paragraph
 	}
 
 	return skipped
+}
+
+func markdownText(src string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		var m markdown
+		for i, line := range strings.Split(src, "\n") {
+			text := codeSpan.ReplaceAllString(line, "code")
+			text = strings.TrimSpace(markup.ReplaceAllString(text, ""))
+			kind, isTableRow := m.kind(i, line), strings.HasPrefix(text, "|")
+			if kind == skipped || isTableRow {
+				text = ""
+			}
+
+			// The item before this one may end without a period.
+			if kind == listItem && !yield(i+1, "") {
+				return
+			}
+
+			if !yield(i+1, text) {
+				return
+			}
+		}
+	}
 }
