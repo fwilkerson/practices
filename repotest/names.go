@@ -115,9 +115,13 @@ func readGoNames() (goNames, error) {
 		case err != nil:
 			return err
 		case path == ".":
-			return nil // SkipsDir would take the root for a hidden directory.
-		case d.IsDir() && style.SkipsDir(d.Name()):
-			return filepath.SkipDir
+			return nil // Skips would take the root for a hidden directory.
+		case style.Skips(d.Name()):
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+
+			return nil
 		case !strings.HasSuffix(path, ".go"):
 			return nil
 		}

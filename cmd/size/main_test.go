@@ -82,11 +82,19 @@ func TestCommand(t *testing.T) {
 	claim.Must(t, os.MkdirAll(filepath.Join(dir, "order"), 0o755))
 	claim.Must(t, os.WriteFile(filepath.Join(dir, "order", "order.go"), []byte(code), 0o644))
 
-	two := exec.Command(bin, "order", "docs")
+	claim.Must(t, os.Symlink("dev@laptop.4242", filepath.Join(dir, ".#shop.go")))
+	claim.Must(t, os.Symlink("dev@laptop.4242", filepath.Join(dir, "order", ".#order.go")))
+
+	two := exec.Command(bin, "order", "docs", ".")
 	two.Dir = dir
 	out, err := two.CombinedOutput()
 	claim.Must(t, err)
-	capture.Text(t, "two directories", "$ go tool size order docs\n"+string(out))
+	capture.Text(t, "three directories, two with an Emacs lock file", "$ go tool size order docs .\n"+string(out))
+
+	missing := exec.Command(bin, "ordr")
+	missing.Dir = dir
+	out, _ = missing.CombinedOutput()
+	capture.Text(t, "a directory that does not exist", "$ go tool size ordr\n"+string(out))
 
 	flags, _ := exec.Command(bin, "-h").CombinedOutput()
 	capture.Text(t, "a list of the flags", "$ go tool size -h\n"+strings.ReplaceAll(string(flags), bin, "size"))

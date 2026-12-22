@@ -153,22 +153,26 @@ func LongSentences(text iter.Seq2[int, string], msg string) []Problem {
 	return problems
 }
 
-// SkipsDir reports whether name is testdata, vendor, or starts with . or _. A command that reads Go files skips such a
-// directory, as go test ./... does.
-func SkipsDir(name string) bool {
+// Skips reports whether name is testdata, vendor, or starts with . or _. A command that reads Go files skips a file or
+// directory of such a name, as go test ./... does. One such file is .#order.go, a lock that Emacs keeps while order.go
+// is open.
+func Skips(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor"
 }
 
-// Walk calls visit for each Go file under root, except generated files. It skips each directory that [SkipsDir] names.
+// Walk calls visit for each Go file under root, except generated files. It skips each file and directory under root
+// whose name [Skips] reports.
 func Walk(root string, visit func(path string, src []byte) error) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return err
-		case d.IsDir() && path == root:
-			return nil // The usual root is ".", which SkipsDir would take for a hidden directory.
-		case d.IsDir() && SkipsDir(d.Name()):
-			return filepath.SkipDir
+		case path != root && Skips(d.Name()): // The usual root is ".", which Skips would take for a hidden directory.
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+
+			return nil
 		case d.IsDir() || !strings.HasSuffix(path, ".go"):
 			return nil
 		}

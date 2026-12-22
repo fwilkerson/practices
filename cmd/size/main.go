@@ -13,8 +13,8 @@
 // It takes any number of directories, or the working directory if you name none. Given more than one, it adds a row for
 // the total of all.
 //
-// It skips each directory named testdata or vendor, and each whose name starts with . or _. It counts a subdirectory
-// that has its own go.mod, which ./... skips.
+// It skips each directory named testdata or vendor, and each directory or file whose name starts with . or _.
+// It counts a subdirectory that has its own go.mod, which ./... skips.
 //
 // It classifies each line as cloc does. A line with any code is code, and a line with only a comment is comment. Each
 // line of code goes in one of five columns, by its file:
@@ -103,6 +103,8 @@ type row struct {
 }
 
 func main() {
+	log.SetFlags(0)
+	log.SetPrefix("size: ")
 	byKind := flag.Bool("comments", false, "print the comment lines alone, by what each documents")
 	flag.Parse()
 	roots := flag.Args()
@@ -198,8 +200,12 @@ func countTree(root string) (total count, err error) {
 		switch {
 		case err != nil:
 			return err
-		case path != root && skip(d):
-			return filepath.SkipDir
+		case path != root && style.Skips(d.Name()):
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+
+			return nil
 		case d.IsDir() || !strings.HasSuffix(path, ".go"):
 			return nil
 		}
@@ -296,8 +302,6 @@ func report(w io.Writer, rows []row, byKind bool) {
 	}
 }
 
-func skip(e fs.DirEntry) bool { return e.IsDir() && style.SkipsDir(e.Name()) }
-
 // tally returns a row for each subdirectory of root, then one for root's own Go files if it has any, and root's total.
 func tally(root string) ([]row, count, error) {
 	entries, err := os.ReadDir(root)
@@ -309,7 +313,7 @@ func tally(root string) ([]row, count, error) {
 	var rows []row
 	var total count
 	for _, e := range entries {
-		if skip(e) {
+		if style.Skips(e.Name()) {
 			continue
 		}
 

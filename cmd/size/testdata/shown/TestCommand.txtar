@@ -1,13 +1,20 @@
 TestCommand shows each state below. go test writes this file again on each run.
--- two directories --
-$ go tool size order docs
+-- three directories, two with an Emacs lock file --
+$ go tool size order docs .
              code   fake   test  bench  generated  comment  test%  comment%
 order/*.go     15      0      0      0          0       10     0%       66%
 order          15      0      0      0          0       10     0%       66%
 
 docs            0      0      0      0          0        0      -         -
 
-total          15      0      0      0          0       10     0%       66%
+docs            0      0      0      0          0        0      -         -
+order          15      0      0      0          0       10     0%       66%
+.              15      0      0      0          0       10     0%       66%
+
+total          30      0      0      0          0       20     0%       66%
+-- a directory that does not exist --
+$ go tool size ordr
+size: open ordr: no such file or directory
 -- a list of the flags --
 $ go tool size -h
 Usage of size:

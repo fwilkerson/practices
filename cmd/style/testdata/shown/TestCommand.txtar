@@ -19,6 +19,9 @@ order/order.go:5: the line is wider than 120 columns
 order/order.go:5: a sentence in this comment has more than 25 words. Reword it, and split it only between ideas.
 order/order.go:14: the line is wider than 120 columns
 order/testdata/shown/TestTotal.txtar:3: the program shows a sentence of more than 25 words here. Reword it in the code that prints it, then run the test that writes this capture.
+-- a directory that does not exist --
+$ go tool style ordr
+style: lstat ordr: no such file or directory
 -- a list of the flags --
 $ go tool style -h
 Usage of style:

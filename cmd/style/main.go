@@ -76,6 +76,8 @@ import (
 )
 
 func main() {
+	log.SetFlags(0)
+	log.SetPrefix("style: ")
 	list := flag.Bool("l", false, "list what is wrong and change nothing")
 	flag.Parse()
 	roots := flag.Args()

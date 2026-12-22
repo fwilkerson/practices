@@ -36,6 +36,7 @@ func TestCommand(t *testing.T) {
 		{"a file that breaks each rule", []string{"-l", "."}},
 		{"a doc with a long sentence", []string{"-l", "README.md"}},
 		{"a fix of the rules that style fixes", []string{"."}},
+		{"a directory that does not exist", []string{"ordr"}},
 		{"a list of the flags", []string{"-h"}},
 	} {
 		shown, _ := run(bin, dir, tc.args...)

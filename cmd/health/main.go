@@ -36,7 +36,8 @@
 // A blank line is not a line of code, and neither is a line that holds only a // comment. A body can repeat one from
 // any other file under the directory, and only the later of the two loses a point.
 //
-// The command scores test files too, but skips generated files, and directories such as testdata and vendor.
+// The command scores test files too, but skips generated files, directories such as testdata and vendor, and
+// each name that starts with . or _.
 package main
 
 import (
@@ -84,6 +85,8 @@ type source struct {
 }
 
 func main() {
+	log.SetFlags(0)
+	log.SetPrefix("health: ")
 	flag.Parse()
 	roots := flag.Args()
 	if len(roots) == 0 {
