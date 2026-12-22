@@ -82,6 +82,115 @@ var toolPaths = []string{
 	"mvdan.cc/unparam",
 }
 
+// testFile is the root test that adopt writes.
+const testFile = "style_test.go"
+
+// archFile is the root test that adopt writes for the project to add its own rules to.
+const archFile = "arch_test.go"
+
+// calls matches the line of a root test that calls a check of repotest, whose name is the first group.
+var calls = regexp.MustCompile(`(?m)^func Test.*repotest\.(\w+)\(.*$`)
+
+// archSource is archFile, for a root package of the name that fills its verb.
+const archSource = `package %s_test
+
+import (
+	"testing"
+
+	"github.com/fwilkerson/practices/repotest"
+)
+
+// Add a test here for each rule that the compiler skips, such as which package may import which.
+
+// outside lists the modules that each package may import, by the package's path within this module. A new row is a
+// choice to depend on that module, so a comment above it says why.
+var outside = map[string][]string{}
+
+func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
+`
+
+// testSource is testFile, for a root package of the name that fills its verb.
+const testSource = `package %s_test
+
+import (
+	"testing"
+
+	"github.com/fwilkerson/practices/repotest"
+)
+
+// held is the score of each file under 10. Each stays until its failures are fixed.
+var held = map[string]string{}
+
+// unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
+var unshown = map[string]int{}
+
+func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
+func TestDead(t *testing.T)   { repotest.Dead(t) }
+func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
+func TestHealth(t *testing.T) { repotest.Health(t, held) }
+func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
+func TestModern(t *testing.T) { repotest.Modern(t) }
+func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
+func TestParams(t *testing.T) { repotest.Params(t) }
+func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
+func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
+func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
+`
+
+// notName matches each character that a package name never holds.
+var notName = regexp.MustCompile(`[^a-z0-9]`)
+
+// majorVersion matches the last element of a module path that names a major version, such as v2.
+var majorVersion = regexp.MustCompile(`/v[0-9]+$`)
+
+// rulesFile holds the project's own rules, which add to the guide.
+const rulesFile = "docs/practices.md"
+
+// rulesSource is rulesFile, for a module of the name that fills its verb.
+const rulesSource = `# Practices
+
+How Go code is written and judged in %[1]s. [guide.md](guide.md) holds the rules that %[1]s shares with other projects,
+and this file holds its own. A section with the name of one in the guide adds to that section. Where the two differ,
+this file decides. The rules for prose are in [prose.md](../.claude/agents/prose.md), under "This project".
+
+## Traps
+
+A trap is a mistake that the compiler, the tests and the linters all pass. Each trap here names the doc that holds its
+fact. There is none yet.
+`
+
+// guideFile is the project's copy of the guide.
+const guideFile = "docs/guide.md"
+
+// proseFile is the project's copy of the prose agent, with the project's own rules below practices.ProseMark.
+const proseFile = ".claude/agents/prose.md"
+
+// proseRules is what adopt writes below practices.ProseMark in a new proseFile, for the project to add its rules to.
+const proseRules = "\n## This project\n"
+
+// instructionsFile is what Claude Code loads into each session in the project.
+const instructionsFile = "CLAUDE.md"
+
+// instructionsSource is instructionsFile, for a module of the name that fills its verb. It names the guide in words,
+// since repotest.Context fails on a line that imports a file.
+const instructionsSource = `# %s
+
+Read [docs/guide.md](docs/guide.md) before you write, change or review Go code here. It says how the code is written and
+judged. It is a copy of the practices module's guide, so never edit it. Then read
+[docs/practices.md](docs/practices.md), which holds this project's own rules and decides where the two differ.
+`
+
+// settingsFile holds the project's hooks for Claude Code.
+const settingsFile = ".claude/settings.json"
+
+// project is the Go module at root. Each file that adopt writes there is named on out. version is the version of this
+// module that adopt was built from, or "" for a build that names none.
+type project struct {
+	root    string
+	out     io.Writer
+	version string
+}
+
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("adopt: ")
@@ -94,12 +203,30 @@ func main() {
 	}
 }
 
-// project is the Go module at root. Each file that adopt writes there is named on out. version is the version of this
-// module that adopt was built from, or "" for a build that names none.
-type project struct {
-	root    string
-	out     io.Writer
-	version string
+// addTools runs the go commands of requirements.
+func (p project) addTools() error {
+	required, err := p.required()
+	if err != nil {
+		return err
+	}
+
+	if required == "" {
+		if _, err := p.goRun("get", module+"@"+cmp.Or(p.version, "latest")); err != nil {
+			return err
+		}
+	}
+
+	edit := []string{"mod", "edit"}
+	for _, tool := range toolPaths {
+		edit = append(edit, "-tool="+tool)
+	}
+
+	if _, err := p.goRun(edit...); err != nil {
+		return err
+	}
+
+	_, err = p.goRun("mod", "tidy")
+	return err
 }
 
 // adopt does what the package doc says. Each refusal comes first, then the go commands that may fail, then the writes.
@@ -152,130 +279,106 @@ func (p project) adopt() error {
 	return nil
 }
 
-// testFile is the root test that adopt writes.
-const testFile = "style_test.go"
-
-// tested reports whether a test file at the root calls repotest. It refuses a testFile that calls none.
-func (p project) tested() (bool, error) {
-	files, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
-	if err != nil {
-		return false, err
+// bring writes body to name, where the file there differs.
+func (p project) bring(name string, body []byte) error {
+	held, err := os.ReadFile(filepath.Join(p.root, name))
+	if err == nil && bytes.Equal(held, body) {
+		return nil
 	}
 
-	for _, f := range files {
-		src, err := os.ReadFile(f)
-		if err != nil {
-			return false, err
-		}
-
-		if bytes.Contains(src, []byte(`"`+module+`/repotest"`)) {
-			return true, nil
-		}
-	}
-
-	if slices.Contains(files, filepath.Join(p.root, testFile)) {
-		return false, fmt.Errorf("%s calls no check of repotest: add them, as %s/repotest shows, or rename the file",
-			testFile, module)
-	}
-
-	return false, nil
+	return p.write(name, body)
 }
 
-// archFile is the root test that adopt writes for the project to add its own rules to.
-const archFile = "arch_test.go"
+// goRun runs the go command with args at the root, and returns what it printed to its standard output. It
+// reads no go.work, whose other modules would answer for this one. It reads no vendor directory either, which is behind
+// go.mod until tidy ends.
+func (p project) goRun(args ...string) ([]byte, error) {
+	cmd := exec.Command("go", args...)
+	cmd.Dir = p.root
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS="+os.Getenv("GOFLAGS")+" -mod=mod")
+	var failed bytes.Buffer
+	cmd.Stderr = &failed
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go %s: %w\n%s", strings.Join(args, " "), err, failed.Bytes())
+	}
 
-// rootTests writes testFile, and archFile where the root has none. Together they call each check of repotest.
-func (p project) rootTests() error {
-	pkg, err := p.packageName()
+	return out, nil
+}
+
+// guide brings guideFile to the guide.
+func (p project) guide() error { return p.bring(guideFile, []byte(practices.Guide)) }
+
+// instructions is the step that tells agents of guideFile: it writes instructionsFile, or asks the owner of one to name
+// guideFile there. It is nil where instructionsFile names guideFile.
+func (p project) instructions() (func() error, error) {
+	held, err := os.ReadFile(filepath.Join(p.root, instructionsFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return p.writeInstructions, nil
+	case err != nil || bytes.Contains(held, []byte(guideFile)):
+		return nil, err
+	}
+
+	return func() error {
+		_, err := fmt.Fprintf(p.out, "tell agents in %s to read %s before they write Go code\n", instructionsFile,
+			guideFile)
+		return err
+	}, nil
+}
+
+// name is the last element of the module's path, before any major version.
+func (p project) name() (string, error) {
+	mod, err := p.goRun("list", "-m")
+	return path.Base(majorVersion.ReplaceAllString(strings.TrimSpace(string(mod)), "")), err
+}
+
+// otherVersion refuses a go.mod that requires another version of this module than p.version. The root tests that adopt
+// writes could call a check which that version lacks.
+func (p project) otherVersion() error {
+	required, err := p.required()
 	if err != nil {
 		return err
 	}
 
-	if err := p.write(testFile, fmt.Appendf(nil, testSource, pkg)); err != nil {
-		return err
+	if p.version == "" || slices.Contains([]string{"", p.version}, required) {
+		return nil
 	}
 
-	return p.start(archFile, fmt.Appendf(nil, archSource, pkg))
+	return fmt.Errorf("go.mod requires %[1]s %[2]s, and this adopt is of %[3]s: run go run -mod=mod %[1]s/cmd/adopt, "+
+		"which is of %[2]s. To upgrade, run go get %[1]s@latest before it", module, required, p.version)
 }
 
-// calls matches the line of a root test that calls a check of repotest, whose name is the first group.
-var calls = regexp.MustCompile(`(?m)^func Test.*repotest\.(\w+)\(.*$`)
-
-// uncalled prints the name of each check in testSource and archSource that no root test calls. The doc of repotest
-// shows how to call it, with the table that some checks need.
-func (p project) uncalled() error {
-	files, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
-	if err != nil {
-		return err
+// ownGuide refuses a guideFile that does not start with the guide's title, since the project wrote it.
+func (p project) ownGuide() error {
+	got, err := os.ReadFile(filepath.Join(p.root, guideFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
 
-	var held []byte
-	for _, f := range files {
-		src, err := os.ReadFile(f)
-		if err != nil {
-			return err
-		}
-
-		held = append(held, src...)
+	title, _, _ := strings.Cut(practices.Guide, "\n")
+	if err == nil && !strings.HasPrefix(string(got), title+"\n") {
+		err = fmt.Errorf("%s is the project's own, and adopt writes the guide there: move it first", guideFile)
 	}
 
-	for _, check := range calls.FindAllStringSubmatch(testSource+archSource, -1) {
-		if !bytes.Contains(held, []byte("repotest."+check[1]+"(")) {
-			fmt.Fprintf(p.out, "no root test calls repotest.%s: add it as go doc %s/repotest shows\n", check[1], module)
-		}
-	}
-
-	return nil
+	return err
 }
 
-// archSource is archFile, for a root package of the name that fills its verb.
-const archSource = `package %s_test
+// ownProse refuses a proseFile that lacks practices.ProseMark, since adopt cannot tell the project's rules from the
+// agent's.
+func (p project) ownProse() error {
+	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 
-import (
-	"testing"
+	if err == nil && !bytes.Contains(held, []byte(practices.ProseMark)) {
+		err = fmt.Errorf("%s is the project's own: move it, run adopt, then add its rules at the end of the new file",
+			proseFile)
+	}
 
-	"github.com/fwilkerson/practices/repotest"
-)
-
-// Add a test here for each rule that the compiler skips, such as which package may import which.
-
-// outside lists the modules that each package may import, by the package's path within this module. A new row is a
-// choice to depend on that module, so a comment above it says why.
-var outside = map[string][]string{}
-
-func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
-`
-
-// testSource is testFile, for a root package of the name that fills its verb.
-const testSource = `package %s_test
-
-import (
-	"testing"
-
-	"github.com/fwilkerson/practices/repotest"
-)
-
-// held is the score of each file under 10. Each stays until its failures are fixed.
-var held = map[string]string{}
-
-// unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
-var unshown = map[string]int{}
-
-func TestAgent(t *testing.T)  { repotest.AgentCheck(t) }
-func TestDead(t *testing.T)   { repotest.Dead(t) }
-func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
-func TestHealth(t *testing.T) { repotest.Health(t, held) }
-func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
-func TestModern(t *testing.T) { repotest.Modern(t) }
-func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
-func TestParams(t *testing.T) { repotest.Params(t) }
-func TestProse(t *testing.T)  { repotest.ProseAgent(t) }
-func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
-func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
-`
-
-// notName matches each character that a package name never holds.
-var notName = regexp.MustCompile(`[^a-z0-9]`)
+	return err
+}
 
 // packageName is the name of the package at the root. Where the root holds none, it is made from the module's path.
 func (p project) packageName() (string, error) {
@@ -292,13 +395,38 @@ func (p project) packageName() (string, error) {
 	return name, err
 }
 
-// majorVersion matches the last element of a module path that names a major version, such as v2.
-var majorVersion = regexp.MustCompile(`/v[0-9]+$`)
+// prose brings proseFile to the agent's text, and keeps what is below practices.ProseMark.
+func (p project) prose() error {
+	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 
-// name is the last element of the module's path, before any major version.
-func (p project) name() (string, error) {
-	mod, err := p.goRun("list", "-m")
-	return path.Base(majorVersion.ReplaceAllString(strings.TrimSpace(string(mod)), "")), err
+	rules := []byte(proseRules)
+	if _, below, found := bytes.Cut(held, []byte(practices.ProseMark)); found {
+		rules = bytes.TrimPrefix(below, []byte("\n"))
+	}
+
+	return p.bring(proseFile, slices.Concat([]byte(practices.ProseAgent), rules))
+}
+
+// readSettings adds to settings each setting that settingsFile holds, and to events the entries of each hook event. A
+// missing file, or a null, adds nothing.
+func (p project) readSettings(settings map[string]json.RawMessage, events map[string][]json.RawMessage) error {
+	raw, err := os.ReadFile(filepath.Join(p.root, settingsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err == nil {
+		err = fill(raw, settings)
+	}
+
+	if hooks := settings["hooks"]; err == nil && hooks != nil {
+		err = fill(hooks, events)
+	}
+
+	return err
 }
 
 // readme writes a README.md that holds its title alone, where the root has none.
@@ -309,32 +437,6 @@ func (p project) readme() error {
 	}
 
 	return p.start("README.md", []byte("# "+name+"\n"))
-}
-
-// rulesFile holds the project's own rules, which add to the guide.
-const rulesFile = "docs/practices.md"
-
-// rulesSource is rulesFile, for a module of the name that fills its verb.
-const rulesSource = `# Practices
-
-How Go code is written and judged in %[1]s. [guide.md](guide.md) holds the rules that %[1]s shares with other projects,
-and this file holds its own. A section with the name of one in the guide adds to that section. Where the two differ,
-this file decides. The rules for prose are in [prose.md](../.claude/agents/prose.md), under "This project".
-
-## Traps
-
-A trap is a mistake that the compiler, the tests and the linters all pass. Each trap here names the doc that holds its
-fact. There is none yet.
-`
-
-// rules writes a rulesFile with no rule in it, where the project has none.
-func (p project) rules() error {
-	name, err := p.name()
-	if err != nil {
-		return err
-	}
-
-	return p.start(rulesFile, fmt.Appendf(nil, rulesSource, name))
 }
 
 // required is the version of this module that go.mod requires, or "" where it requires none. Where go.mod replaces this
@@ -370,22 +472,6 @@ func (p project) required() (string, error) {
 	return version, nil
 }
 
-// otherVersion refuses a go.mod that requires another version of this module than p.version. The root tests that adopt
-// writes could call a check which that version lacks.
-func (p project) otherVersion() error {
-	required, err := p.required()
-	if err != nil {
-		return err
-	}
-
-	if p.version == "" || slices.Contains([]string{"", p.version}, required) {
-		return nil
-	}
-
-	return fmt.Errorf("go.mod requires %[1]s %[2]s, and this adopt is of %[3]s: run go run -mod=mod %[1]s/cmd/adopt, "+
-		"which is of %[2]s. To upgrade, run go get %[1]s@latest before it", module, required, p.version)
-}
-
 // requirements brings go.mod and go.sum to hold this module, and a tool line for each of toolPaths. Where a go command
 // fails, it puts both files back.
 func (p project) requirements() error {
@@ -417,156 +503,29 @@ func (p project) requirements() error {
 	return err
 }
 
-// addTools runs the go commands of requirements.
-func (p project) addTools() error {
-	required, err := p.required()
+// rootTests writes testFile, and archFile where the root has none. Together they call each check of repotest.
+func (p project) rootTests() error {
+	pkg, err := p.packageName()
 	if err != nil {
 		return err
 	}
 
-	if required == "" {
-		if _, err := p.goRun("get", module+"@"+cmp.Or(p.version, "latest")); err != nil {
-			return err
-		}
-	}
-
-	edit := []string{"mod", "edit"}
-	for _, tool := range toolPaths {
-		edit = append(edit, "-tool="+tool)
-	}
-
-	if _, err := p.goRun(edit...); err != nil {
+	if err := p.write(testFile, fmt.Appendf(nil, testSource, pkg)); err != nil {
 		return err
 	}
 
-	_, err = p.goRun("mod", "tidy")
-	return err
+	return p.start(archFile, fmt.Appendf(nil, archSource, pkg))
 }
 
-// tidy runs go mod tidy, then go mod vendor in a module that vendors.
-func (p project) tidy() error {
-	if _, err := p.goRun("mod", "tidy"); err != nil {
-		return err
-	}
-
-	if _, err := os.Stat(filepath.Join(p.root, "vendor", "modules.txt")); err != nil {
-		return nil
-	}
-
-	_, err := p.goRun("mod", "vendor")
-	return err
-}
-
-// version is the version of this module that the running command was built from, or "" for a build that names none.
-func version() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok || info.Main.Version == "(devel)" {
-		return ""
-	}
-
-	return info.Main.Version
-}
-
-// guideFile is the project's copy of the guide.
-const guideFile = "docs/guide.md"
-
-// ownGuide refuses a guideFile that does not start with the guide's title, since the project wrote it.
-func (p project) ownGuide() error {
-	got, err := os.ReadFile(filepath.Join(p.root, guideFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	title, _, _ := strings.Cut(practices.Guide, "\n")
-	if err == nil && !strings.HasPrefix(string(got), title+"\n") {
-		err = fmt.Errorf("%s is the project's own, and adopt writes the guide there: move it first", guideFile)
-	}
-
-	return err
-}
-
-// guide brings guideFile to the guide.
-func (p project) guide() error { return p.bring(guideFile, []byte(practices.Guide)) }
-
-// proseFile is the project's copy of the prose agent, with the project's own rules below practices.ProseMark.
-const proseFile = ".claude/agents/prose.md"
-
-// proseRules is what adopt writes below practices.ProseMark in a new proseFile, for the project to add its rules to.
-const proseRules = "\n## This project\n"
-
-// ownProse refuses a proseFile that lacks practices.ProseMark, since adopt cannot tell the project's rules from the
-// agent's.
-func (p project) ownProse() error {
-	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	if err == nil && !bytes.Contains(held, []byte(practices.ProseMark)) {
-		err = fmt.Errorf("%s is the project's own: move it, run adopt, then add its rules at the end of the new file",
-			proseFile)
-	}
-
-	return err
-}
-
-// prose brings proseFile to the agent's text, and keeps what is below practices.ProseMark.
-func (p project) prose() error {
-	held, err := os.ReadFile(filepath.Join(p.root, proseFile))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-
-	rules := []byte(proseRules)
-	if _, below, found := bytes.Cut(held, []byte(practices.ProseMark)); found {
-		rules = bytes.TrimPrefix(below, []byte("\n"))
-	}
-
-	return p.bring(proseFile, slices.Concat([]byte(practices.ProseAgent), rules))
-}
-
-// instructionsFile is what Claude Code loads into each session in the project.
-const instructionsFile = "CLAUDE.md"
-
-// instructionsSource is instructionsFile, for a module of the name that fills its verb. It names the guide in words,
-// since repotest.Context fails on a line that imports a file.
-const instructionsSource = `# %s
-
-Read [docs/guide.md](docs/guide.md) before you write, change or review Go code here. It says how the code is written and
-judged. It is a copy of the practices module's guide, so never edit it. Then read
-[docs/practices.md](docs/practices.md), which holds this project's own rules and decides where the two differ.
-`
-
-// instructions is the step that tells agents of guideFile: it writes instructionsFile, or asks the owner of one to name
-// guideFile there. It is nil where instructionsFile names guideFile.
-func (p project) instructions() (func() error, error) {
-	held, err := os.ReadFile(filepath.Join(p.root, instructionsFile))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return p.writeInstructions, nil
-	case err != nil || bytes.Contains(held, []byte(guideFile)):
-		return nil, err
-	}
-
-	return func() error {
-		_, err := fmt.Fprintf(p.out, "tell agents in %s to read %s before they write Go code\n", instructionsFile,
-			guideFile)
-		return err
-	}, nil
-}
-
-// writeInstructions writes instructionsFile.
-func (p project) writeInstructions() error {
+// rules writes a rulesFile with no rule in it, where the project has none.
+func (p project) rules() error {
 	name, err := p.name()
 	if err != nil {
 		return err
 	}
 
-	return p.write(instructionsFile, fmt.Appendf(nil, instructionsSource, name))
+	return p.start(rulesFile, fmt.Appendf(nil, rulesSource, name))
 }
-
-// settingsFile holds the project's hooks for Claude Code.
-const settingsFile = ".claude/settings.json"
 
 // settings is settingsFile with an agentcheck entry added for each hook event that runs none. It is nil where each
 // event runs one.
@@ -606,46 +565,6 @@ func (p project) settings() ([]byte, error) {
 	return marshal(settings)
 }
 
-// readSettings adds to settings each setting that settingsFile holds, and to events the entries of each hook event. A
-// missing file, or a null, adds nothing.
-func (p project) readSettings(settings map[string]json.RawMessage, events map[string][]json.RawMessage) error {
-	raw, err := os.ReadFile(filepath.Join(p.root, settingsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	if err == nil {
-		err = fill(raw, settings)
-	}
-
-	if hooks := settings["hooks"]; err == nil && hooks != nil {
-		err = fill(hooks, events)
-	}
-
-	return err
-}
-
-// fill adds to into the keys of the JSON object raw. A null adds none.
-func fill[V any](raw []byte, into map[string]V) error {
-	var held map[string]V
-	err := json.Unmarshal(raw, &held)
-	maps.Copy(into, held)
-	return err
-}
-
-// runsAgentcheck reports whether entry, one of a hook event, runs go tool agentcheck, with any checks.
-func runsAgentcheck(entry json.RawMessage) bool { return bytes.Contains(entry, []byte(agenthook.Run)) }
-
-// marshal is v as indented JSON. Unlike json.Marshal, it keeps the && of a command as it is.
-func marshal(v any) ([]byte, error) {
-	var text bytes.Buffer
-	enc := json.NewEncoder(&text)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	err := enc.Encode(v)
-	return text.Bytes(), err
-}
-
 // start writes body to name, where the project has no such file.
 func (p project) start(name string, body []byte) error {
 	if _, err := os.Stat(filepath.Join(p.root, name)); !errors.Is(err, fs.ErrNotExist) {
@@ -655,14 +574,71 @@ func (p project) start(name string, body []byte) error {
 	return p.write(name, body)
 }
 
-// bring writes body to name, where the file there differs.
-func (p project) bring(name string, body []byte) error {
-	held, err := os.ReadFile(filepath.Join(p.root, name))
-	if err == nil && bytes.Equal(held, body) {
+// tested reports whether a test file at the root calls repotest. It refuses a testFile that calls none.
+func (p project) tested() (bool, error) {
+	files, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
+	if err != nil {
+		return false, err
+	}
+
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			return false, err
+		}
+
+		if bytes.Contains(src, []byte(`"`+module+`/repotest"`)) {
+			return true, nil
+		}
+	}
+
+	if slices.Contains(files, filepath.Join(p.root, testFile)) {
+		return false, fmt.Errorf("%s calls no check of repotest: add them, as %s/repotest shows, or rename the file",
+			testFile, module)
+	}
+
+	return false, nil
+}
+
+// tidy runs go mod tidy, then go mod vendor in a module that vendors.
+func (p project) tidy() error {
+	if _, err := p.goRun("mod", "tidy"); err != nil {
+		return err
+	}
+
+	if _, err := os.Stat(filepath.Join(p.root, "vendor", "modules.txt")); err != nil {
 		return nil
 	}
 
-	return p.write(name, body)
+	_, err := p.goRun("mod", "vendor")
+	return err
+}
+
+// uncalled prints the name of each check in testSource and archSource that no root test calls. The doc of repotest
+// shows how to call it, with the table that some checks need.
+func (p project) uncalled() error {
+	files, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
+	if err != nil {
+		return err
+	}
+
+	var held []byte
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+
+		held = append(held, src...)
+	}
+
+	for _, check := range calls.FindAllStringSubmatch(testSource+archSource, -1) {
+		if !bytes.Contains(held, []byte("repotest."+check[1]+"(")) {
+			fmt.Fprintf(p.out, "no root test calls repotest.%s: add it as go doc %s/repotest shows\n", check[1], module)
+		}
+	}
+
+	return nil
 }
 
 // write writes body to name, a path from the root, makes the directories above it, and names it on p.out.
@@ -680,19 +656,43 @@ func (p project) write(name string, body []byte) error {
 	return nil
 }
 
-// goRun runs the go command with args at the root, and returns what it printed to its standard output. It
-// reads no go.work, whose other modules would answer for this one. It reads no vendor directory either, which is behind
-// go.mod until tidy ends.
-func (p project) goRun(args ...string) ([]byte, error) {
-	cmd := exec.Command("go", args...)
-	cmd.Dir = p.root
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS="+os.Getenv("GOFLAGS")+" -mod=mod")
-	var failed bytes.Buffer
-	cmd.Stderr = &failed
-	out, err := cmd.Output()
+// writeInstructions writes instructionsFile.
+func (p project) writeInstructions() error {
+	name, err := p.name()
 	if err != nil {
-		return nil, fmt.Errorf("go %s: %w\n%s", strings.Join(args, " "), err, failed.Bytes())
+		return err
 	}
 
-	return out, nil
+	return p.write(instructionsFile, fmt.Appendf(nil, instructionsSource, name))
+}
+
+// fill adds to into the keys of the JSON object raw. A null adds none.
+func fill[V any](raw []byte, into map[string]V) error {
+	var held map[string]V
+	err := json.Unmarshal(raw, &held)
+	maps.Copy(into, held)
+	return err
+}
+
+// marshal is v as indented JSON. Unlike json.Marshal, it keeps the && of a command as it is.
+func marshal(v any) ([]byte, error) {
+	var text bytes.Buffer
+	enc := json.NewEncoder(&text)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	err := enc.Encode(v)
+	return text.Bytes(), err
+}
+
+// runsAgentcheck reports whether entry, one of a hook event, runs go tool agentcheck, with any checks.
+func runsAgentcheck(entry json.RawMessage) bool { return bytes.Contains(entry, []byte(agenthook.Run)) }
+
+// version is the version of this module that the running command was built from, or "" for a build that names none.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "(devel)" {
+		return ""
+	}
+
+	return info.Main.Version
 }

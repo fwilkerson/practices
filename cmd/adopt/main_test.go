@@ -16,6 +16,9 @@ import (
 	"github.com/fwilkerson/practices/internal/agenthook"
 )
 
+// last is the line that each run ends with.
+const last = "run go test . at the root, and fix what it finds\n"
+
 // TestAdopt adopts this checkout in a scratch module, whose root test must then pass. A second run writes nothing.
 func TestAdopt(t *testing.T) {
 	t.Parallel()
@@ -48,8 +51,17 @@ func TestAdopt(t *testing.T) {
 	capture.Text(t, "a second run, with nothing behind", "$ go run -mod=mod "+module+"/cmd/adopt\n"+second)
 }
 
-// last is the line that each run ends with.
-const last = "run go test . at the root, and fix what it finds\n"
+// TestAdoptArch adopts a module with an arch_test.go of its own, which adopt leaves as it is.
+func TestAdoptArch(t *testing.T) {
+	t.Parallel()
+	const own = "package main\n"
+	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", archFile: own})
+	out := adopt(t, root)
+	got := read(t, root, archFile)
+	if !claim.Holds(got == own, strings.Contains(out, "no root test calls repotest.Outside: ")) {
+		t.Errorf("adopt left arch_test.go as %q, and said:\n%s\nwant it kept, and TestOutside named", got, out)
+	}
+}
 
 // TestAdoptKeeps runs adopt on a module that holds some of what it writes, by its owner's choice.
 func TestAdoptKeeps(t *testing.T) {
@@ -182,6 +194,72 @@ func TestAdoptRefuses(t *testing.T) {
 	}
 }
 
+// TestAdoptVendor adopts a module that vendors, whose root test must then pass.
+func TestAdoptVendor(t *testing.T) {
+	t.Parallel()
+	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", "vendor/modules.txt": ""})
+	adopt(t, root)
+	passes(t, root)
+}
+
+// TestCommand runs the command with an argument, then in a directory with no go.mod, as its user may.
+func TestCommand(t *testing.T) {
+	t.Parallel()
+	bin := filepath.Join(t.TempDir(), "adopt")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+
+	for _, tc := range []struct {
+		state string
+		args  []string
+	}{{"an argument", []string{"x"}}, {"a directory with no go.mod", nil}} {
+		cmd := exec.Command(bin, tc.args...)
+		cmd.Dir = t.TempDir()
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Errorf("adopt %s exited 0, want a refusal", tc.args)
+		}
+
+		capture.Text(t, tc.state, strings.TrimSpace("$ adopt "+strings.Join(tc.args, " "))+"\n"+string(out))
+	}
+}
+
+// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. TestAdoptRefuses holds the one it refuses.
+func TestOtherVersion(t *testing.T) {
+	t.Parallel()
+	for name, mod := range map[string]string{
+		"none of this module": "module shop\n",
+		"adopt's own version": "module shop\n\nrequire " + module + " v0.9.0\n",
+		"a replaced module":   scratchMod(t),
+	} {
+		root := t.TempDir()
+		write(t, root, "go.mod", mod)
+		if err := (project{root: root, version: "v0.9.0"}).otherVersion(); err != nil {
+			t.Errorf("a go.mod that requires %s: %v, want no refusal", name, err)
+		}
+	}
+}
+
+// TestPackageName names the root test's package where the root holds no Go file.
+func TestPackageName(t *testing.T) {
+	t.Parallel()
+	for mod, want := range map[string]string{
+		"example.com/shop":       "shop",
+		"example.com/my-Shop/v2": "myshop",
+		"example.com/3d":         "root3d",
+	} {
+		root := t.TempDir()
+		write(t, root, "go.mod", "module "+mod+"\n")
+		got, err := project{root: root}.packageName()
+		claim.Must(t, err)
+
+		if got != want {
+			t.Errorf("packageName of %s = %s, want %s", mod, got, want)
+		}
+	}
+}
+
 // TestSettings reads a .claude/settings.json that holds no hook, in each form JSON gives it.
 func TestSettings(t *testing.T) {
 	t.Parallel()
@@ -214,84 +292,6 @@ func TestWorkspace(t *testing.T) {
 	}
 }
 
-// TestAdoptArch adopts a module with an arch_test.go of its own, which adopt leaves as it is.
-func TestAdoptArch(t *testing.T) {
-	t.Parallel()
-	const own = "package main\n"
-	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", archFile: own})
-	out := adopt(t, root)
-	got := read(t, root, archFile)
-	if !claim.Holds(got == own, strings.Contains(out, "no root test calls repotest.Outside: ")) {
-		t.Errorf("adopt left arch_test.go as %q, and said:\n%s\nwant it kept, and TestOutside named", got, out)
-	}
-}
-
-// TestOtherVersion holds which go.mod an adopt of v0.9.0 goes ahead with. TestAdoptRefuses holds the one it refuses.
-func TestOtherVersion(t *testing.T) {
-	t.Parallel()
-	for name, mod := range map[string]string{
-		"none of this module": "module shop\n",
-		"adopt's own version": "module shop\n\nrequire " + module + " v0.9.0\n",
-		"a replaced module":   scratchMod(t),
-	} {
-		root := t.TempDir()
-		write(t, root, "go.mod", mod)
-		if err := (project{root: root, version: "v0.9.0"}).otherVersion(); err != nil {
-			t.Errorf("a go.mod that requires %s: %v, want no refusal", name, err)
-		}
-	}
-}
-
-// TestAdoptVendor adopts a module that vendors, whose root test must then pass.
-func TestAdoptVendor(t *testing.T) {
-	t.Parallel()
-	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", "vendor/modules.txt": ""})
-	adopt(t, root)
-	passes(t, root)
-}
-
-// TestPackageName names the root test's package where the root holds no Go file.
-func TestPackageName(t *testing.T) {
-	t.Parallel()
-	for mod, want := range map[string]string{
-		"example.com/shop":       "shop",
-		"example.com/my-Shop/v2": "myshop",
-		"example.com/3d":         "root3d",
-	} {
-		root := t.TempDir()
-		write(t, root, "go.mod", "module "+mod+"\n")
-		got, err := project{root: root}.packageName()
-		claim.Must(t, err)
-
-		if got != want {
-			t.Errorf("packageName of %s = %s, want %s", mod, got, want)
-		}
-	}
-}
-
-// TestCommand runs the command with an argument, then in a directory with no go.mod, as its user may.
-func TestCommand(t *testing.T) {
-	t.Parallel()
-	bin := filepath.Join(t.TempDir(), "adopt")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
-
-	for _, tc := range []struct {
-		state string
-		args  []string
-	}{{"an argument", []string{"x"}}, {"a directory with no go.mod", nil}} {
-		cmd := exec.Command(bin, tc.args...)
-		cmd.Dir = t.TempDir()
-		out, err := cmd.CombinedOutput()
-		if err == nil {
-			t.Errorf("adopt %s exited 0, want a refusal", tc.args)
-		}
-
-		capture.Text(t, tc.state, strings.TrimSpace("$ adopt "+strings.Join(tc.args, " "))+"\n"+string(out))
-	}
-}
-
 // adopt runs adopt at root, and returns what it printed.
 func adopt(t *testing.T, root string) string {
 	t.Helper()
@@ -299,6 +299,39 @@ func adopt(t *testing.T, root string) string {
 	var out strings.Builder
 	claim.Must(t, project{root: root, out: &out}.adopt())
 	return out.String()
+}
+
+// files returns what each file under root holds, by its path from root.
+func files(t *testing.T, root string) map[string]string {
+	t.Helper()
+	held := map[string]string{}
+	claim.Must(t, fs.WalkDir(os.DirFS(root), ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			held[name] = read(t, root, name)
+		}
+
+		return err
+	}))
+
+	return held
+}
+
+// passes fails t unless go test passes at root.
+func passes(t *testing.T, root string) {
+	t.Helper()
+	test := exec.Command("go", "test", ".")
+	test.Dir = root
+	if out, err := test.CombinedOutput(); err != nil {
+		t.Errorf("go test .: %v\n%s", err, out)
+	}
+}
+
+// read returns the file at name under root.
+func read(t *testing.T, root, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, name))
+	claim.Must(t, err)
+	return string(data)
 }
 
 // scratch is a module of files that takes this module from the checkout under test.
@@ -322,43 +355,10 @@ func scratchMod(t *testing.T) string {
 		checkout + "\n"
 }
 
-// passes fails t unless go test passes at root.
-func passes(t *testing.T, root string) {
-	t.Helper()
-	test := exec.Command("go", "test", ".")
-	test.Dir = root
-	if out, err := test.CombinedOutput(); err != nil {
-		t.Errorf("go test .: %v\n%s", err, out)
-	}
-}
-
-// files returns what each file under root holds, by its path from root.
-func files(t *testing.T, root string) map[string]string {
-	t.Helper()
-	held := map[string]string{}
-	claim.Must(t, fs.WalkDir(os.DirFS(root), ".", func(name string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			held[name] = read(t, root, name)
-		}
-
-		return err
-	}))
-
-	return held
-}
-
 // write writes body to the file at name under root, and makes the directories above it.
 func write(t *testing.T, root, name, body string) {
 	t.Helper()
 	name = filepath.Join(root, name)
 	claim.Must(t, os.MkdirAll(filepath.Dir(name), 0o755))
 	claim.Must(t, os.WriteFile(name, []byte(body), 0o644))
-}
-
-// read returns the file at name under root.
-func read(t *testing.T, root, name string) string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(root, name))
-	claim.Must(t, err)
-	return string(data)
 }

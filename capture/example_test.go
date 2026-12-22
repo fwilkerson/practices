@@ -16,17 +16,6 @@ type checkout struct {
 	cleanups []func()
 }
 
-func (*checkout) Name() string       { return "TestCheckout" }
-func (*checkout) Helper()            {}
-func (*checkout) Failed() bool       { return false }
-func (c *checkout) Cleanup(f func()) { c.cleanups = append(c.cleanups, f) }
-
-func (c *checkout) end() {
-	for _, f := range c.cleanups {
-		f()
-	}
-}
-
 func Example() {
 	t := &checkout{}
 	capture.Page(t, "an empty cart", `<!doctype html><html><head><title>Cart</title><style>h1{}</style></head>
@@ -56,4 +45,15 @@ func Example() {
 	// -- a refund of an order that does not exist --
 	// $ shop refund 42
 	// shop: no order 42
+}
+
+func (c *checkout) Cleanup(f func()) { c.cleanups = append(c.cleanups, f) }
+func (*checkout) Failed() bool       { return false }
+func (*checkout) Helper()            {}
+func (*checkout) Name() string       { return "TestCheckout" }
+
+func (c *checkout) end() {
+	for _, f := range c.cleanups {
+		f()
+	}
 }

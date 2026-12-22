@@ -9,8 +9,6 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
-func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
-
 // outside lists the modules that each package may import, by the package's path within this module. Each module here
 // reaches every project that requires this one.
 var outside = map[string][]string{
@@ -23,6 +21,8 @@ var outside = map[string][]string{
 	// CheckDir lists each file of this module that go get refuses. TestFetch fails on one.
 	".": {"golang.org/x/mod"},
 }
+
+func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 
 func TestPositions(t *testing.T) {
 	claim.Must(t, style.Walk(".", func(path string, src []byte) error {

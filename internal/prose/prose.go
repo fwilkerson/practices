@@ -22,6 +22,26 @@ import (
 	"github.com/fwilkerson/practices"
 )
 
+// adopt is the command that brings a project's agent file up to date.
+const adopt = "go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
+
+// unmarked is the error for an agent file that lacks practices.ProseMark. Its verb is adopt, which refuses such a
+// file.
+const unmarked = ".claude/agents/prose.md lacks the comment line that ends the practices module's text. Move the " +
+	"file away, run %s, then add your rules at the end of the new file."
+
+// behind is the error for an agent file that lacks a reader's section. Its verbs are the section's heading and adopt.
+const behind = ".claude/agents/prose.md lacks the section %s, so it is behind the practices module that go.mod " +
+	"names. Run %s to bring it up to date."
+
+// Piece is one piece of text that the prose agent judges, at Line of the file at Path.
+type Piece struct {
+	Reader Reader
+	Path   string
+	Line   int
+	Key    string
+}
+
 // Reader is who reads a piece, which sets the tests the prose agent judges it by.
 type Reader string
 
@@ -32,14 +52,6 @@ const (
 	doc     Reader = "doc"
 	shown   Reader = "shown"
 )
-
-// Piece is one piece of text that the prose agent judges, at Line of the file at Path.
-type Piece struct {
-	Reader Reader
-	Path   string
-	Line   int
-	Key    string
-}
 
 // String is the piece as command prose lists it, and as ParseListing reads it back.
 func (p Piece) String() string {
@@ -74,6 +86,21 @@ func List(agent string, paths ...string) ([]Piece, error) {
 	return slices.Compact(pieces), nil
 }
 
+// inTestdata reports whether path lies under a directory named testdata.
+func inTestdata(path string) bool {
+	return slices.Contains(strings.Split(filepath.ToSlash(filepath.Dir(path)), "/"), "testdata")
+}
+
+// key is the hash of a piece of reader's, which holds text. code is the code that a comment is about, or "".
+func key(reader Reader, tests map[Reader]string, text, code string) string {
+	h := sha256.New()
+	for _, part := range []string{string(reader), tests[reader], words(text), words(code)} {
+		h.Write([]byte(part + "\x00"))
+	}
+
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
 // piecesOf returns the pieces of the file at path, or none for a file of another kind. Under testdata, only a
 // capture holds pieces.
 func piecesOf(path string, tests map[Reader]string) ([]Piece, error) {
@@ -99,55 +126,6 @@ func piecesOf(path string, tests map[Reader]string) ([]Piece, error) {
 	return read(filepath.ToSlash(path), src, tests)
 }
 
-// walk calls visit with the path of each file under root, or with root alone when it is a file. It skips vendor, and
-// each directory whose name starts with . or _. It enters testdata, where only a capture is a piece.
-func walk(root string, visit func(path string) error) error {
-	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case !d.IsDir():
-			return visit(path)
-		case path == root:
-			return nil
-		case strings.HasPrefix(d.Name(), "."), strings.HasPrefix(d.Name(), "_"), d.Name() == "vendor":
-			return filepath.SkipDir
-		}
-
-		return nil
-	})
-}
-
-// inTestdata reports whether path lies under a directory named testdata.
-func inTestdata(path string) bool {
-	return slices.Contains(strings.Split(filepath.ToSlash(filepath.Dir(path)), "/"), "testdata")
-}
-
-// key is the hash of a piece of reader's, which holds text. code is the code that a comment is about, or "".
-func key(reader Reader, tests map[Reader]string, text, code string) string {
-	h := sha256.New()
-	for _, part := range []string{string(reader), tests[reader], words(text), words(code)} {
-		h.Write([]byte(part + "\x00"))
-	}
-
-	return hex.EncodeToString(h.Sum(nil))[:16]
-}
-
-// words is s with each run of space made one space, so a change of layout alone keeps a piece's key.
-func words(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// adopt is the command that brings a project's agent file up to date.
-const adopt = "go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
-
-// unmarked is the error for an agent file that lacks practices.ProseMark. Its verb is adopt, which refuses such a
-// file.
-const unmarked = ".claude/agents/prose.md lacks the comment line that ends the practices module's text. Move the " +
-	"file away, run %s, then add your rules at the end of the new file."
-
-// behind is the error for an agent file that lacks a reader's section. Its verbs are the section's heading and adopt.
-const behind = ".claude/agents/prose.md lacks the section %s, so it is behind the practices module that go.mod " +
-	"names. Run %s to bring it up to date."
-
 // readerTests returns the part of agent that sets each reader's tests. That is the section headed by the reader's
 // name, and every line below practices.ProseMark, where a project writes its own rules. It refuses an agent that
 // lacks the mark or a reader's section, since a key without them would outlive a change to the tests.
@@ -170,3 +148,25 @@ func readerTests(agent string) (map[Reader]string, error) {
 
 	return tests, nil
 }
+
+// walk calls visit with the path of each file under root, or with root alone when it is a file. It skips vendor, and
+// each directory whose name starts with . or _. It enters testdata, where only a capture is a piece.
+func walk(root string, visit func(path string) error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case !d.IsDir():
+			return visit(path)
+		case path == root:
+			return nil
+		case strings.HasPrefix(d.Name(), "."), strings.HasPrefix(d.Name(), "_"), d.Name() == "vendor":
+			return filepath.SkipDir
+		}
+
+		return nil
+	})
+}
+
+// words is s with each run of space made one space, so a change of layout alone keeps a piece's key.
+func words(s string) string { return strings.Join(strings.Fields(s), " ") }

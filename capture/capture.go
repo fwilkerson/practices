@@ -47,6 +47,17 @@ var shown struct {
 	states map[testing.TB][]prose.State
 }
 
+// Page saves the text a user sees on an HTML page. It ignores CSS, so it also saves text that a style sheet hides.
+func Page(t testing.TB, state, page string) {
+	t.Helper()
+	text, err := visible(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	Text(t, state, text)
+}
+
 // Text saves what a command printed. state says what the user did or saw, such as "an empty cart".
 func Text(t testing.TB, state, text string) {
 	t.Helper()
@@ -78,17 +89,6 @@ func write(t testing.TB) {
 	if err := writeFile(filepath.Join(dir, prose.CaptureFile(t.Name())), prose.Capture(t.Name(), states)); err != nil {
 		t.Error(err)
 	}
-}
-
-// Page saves the text a user sees on an HTML page. It ignores CSS, so it also saves text that a style sheet hides.
-func Page(t testing.TB, state, page string) {
-	t.Helper()
-	text, err := visible(page)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	Text(t, state, text)
 }
 
 func writeFile(path string, body []byte) error {

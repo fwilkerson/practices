@@ -134,6 +134,36 @@ func main() {
 	}
 }
 
+// agentText returns the prose agent of the module that holds the working directory, with the project's own rules.
+// Where the module has none, it is the practices module's agent.
+func agentText() (string, error) {
+	for dir, _ := os.Getwd(); ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			agent, err := os.ReadFile(filepath.Join(dir, ".claude", "agents", "prose.md"))
+			if errors.Is(err, fs.ErrNotExist) {
+				return practices.ProseAgent, nil
+			}
+
+			return string(agent), err
+		}
+
+		if dir == filepath.Dir(dir) {
+			return practices.ProseAgent, nil
+		}
+	}
+}
+
+// blind prints the sheet of the test items of the labels sheet at path, with no verdict.
+func blind(path string) error {
+	labels, err := readLabels(path)
+	if err == nil {
+		sheet, _, _ := prose.Blind(labels)
+		fmt.Print(sheet)
+	}
+
+	return err
+}
+
 // list prints each piece under paths that no pass covers, or every piece with all.
 func list(paths []string, all bool) error {
 	if len(paths) == 0 {
@@ -162,6 +192,36 @@ func list(paths []string, all bool) error {
 	}
 
 	return nil
+}
+
+// listUnshown prints each message of the module that no capture holds, with the fix, and exits 1 if it prints one.
+func listUnshown() error {
+	_, unshown, err := prose.Unshown(".")
+	if err != nil {
+		return err
+	}
+
+	for _, l := range unshown {
+		fmt.Printf("%s:%d: %q\n", l.Path, l.Line, l.Text)
+	}
+
+	if len(unshown) > 0 {
+		fmt.Printf("Show each message in a test, with package capture, or end its line with %s if no user sees "+
+			"it.\n", prose.Internal)
+		os.Exit(1)
+	}
+
+	return nil
+}
+
+// readLabels returns the items of the labels sheet at path.
+func readLabels(path string) ([]prose.Label, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	return prose.ParseLabels(string(src))
 }
 
 // recordReply records each piece of the list in the file at listFile that the prose agent's reply passes.
@@ -206,27 +266,6 @@ func recordReply(listFile string, reply io.Reader) error {
 	return nil
 }
 
-// readLabels returns the items of the labels sheet at path.
-func readLabels(path string) ([]prose.Label, error) {
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-
-	return prose.ParseLabels(string(src))
-}
-
-// blind prints the sheet of the test items of the labels sheet at path, with no verdict.
-func blind(path string) error {
-	labels, err := readLabels(path)
-	if err == nil {
-		sheet, _, _ := prose.Blind(labels)
-		fmt.Print(sheet)
-	}
-
-	return err
-}
-
 // scoreReplies prints how far the agent's replies, in the files at replies, agree with the labels sheet at path.
 func scoreReplies(path string, replies []string) error {
 	labels, err := readLabels(path)
@@ -246,43 +285,4 @@ func scoreReplies(path string, replies []string) error {
 
 	fmt.Print(prose.Score(labels, texts))
 	return nil
-}
-
-// listUnshown prints each message of the module that no capture holds, with the fix, and exits 1 if it prints one.
-func listUnshown() error {
-	_, unshown, err := prose.Unshown(".")
-	if err != nil {
-		return err
-	}
-
-	for _, l := range unshown {
-		fmt.Printf("%s:%d: %q\n", l.Path, l.Line, l.Text)
-	}
-
-	if len(unshown) > 0 {
-		fmt.Printf("Show each message in a test, with package capture, or end its line with %s if no user sees "+
-			"it.\n", prose.Internal)
-		os.Exit(1)
-	}
-
-	return nil
-}
-
-// agentText returns the prose agent of the module that holds the working directory, with the project's own rules.
-// Where the module has none, it is the practices module's agent.
-func agentText() (string, error) {
-	for dir, _ := os.Getwd(); ; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			agent, err := os.ReadFile(filepath.Join(dir, ".claude", "agents", "prose.md"))
-			if errors.Is(err, fs.ErrNotExist) {
-				return practices.ProseAgent, nil
-			}
-
-			return string(agent), err
-		}
-
-		if dir == filepath.Dir(dir) {
-			return practices.ProseAgent, nil
-		}
-	}
 }

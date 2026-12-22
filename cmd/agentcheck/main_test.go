@@ -13,11 +13,6 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// repos are the checkouts a test works in: a project, its worktree beside it, and another module's checkout. check
-// is a project's own check, which lists each path it gets. call names the test's tool call, so tests that run in
-// parallel keep apart the snapshots they save.
-type repos struct{ project, worktree, other, check, call string }
-
 const (
 	clean = "package shop\n\n// Total is the sum.\nfunc Total() int { return 1 }\n"
 	added = clean + "\n// Tax is the tax.\nfunc Tax() int { return 0 }\n"
@@ -41,6 +36,18 @@ type hookCase struct {
 	change func(t *testing.T, r repos)
 	checks bool
 	want   string
+}
+
+// repos are the checkouts a test works in: a project, its worktree beside it, and another module's checkout. check
+// is a project's own check, which lists each path it gets. call names the test's tool call, so tests that run in
+// parallel keep apart the snapshots they save.
+type repos struct{ project, worktree, other, check, call string }
+
+// tool is the type of input's Tool field.
+type tool = struct {
+	File    string `json:"file_path"`
+	Command string `json:"command"`
+	Code    string `json:"code"`
 }
 
 func TestAfterCall(t *testing.T) {
@@ -213,11 +220,13 @@ func (tc hookCase) run(t *testing.T) {
 	}
 }
 
-// tool is the type of input's Tool field.
-type tool = struct {
-	File    string `json:"file_path"`
-	Command string `json:"command"`
-	Code    string `json:"code"`
+// commit makes a git repository at dir whose one commit holds a go.mod and an order.go.
+func commit(t *testing.T, dir, mod, src string) {
+	put(t, filepath.Join(dir, "go.mod"), mod)
+	put(t, filepath.Join(dir, "order.go"), src)
+	gitIn(t, dir, "init", "-q")
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-qm", "first")
 }
 
 func edit(event string) func(r repos) input {
@@ -226,18 +235,20 @@ func edit(event string) func(r repos) input {
 	}
 }
 
-func shell(dir func(r repos) string, command string) func(r repos) input {
-	return func(r repos) input {
-		return input{Event: "PostToolUse", Call: r.call, Dir: dir(r), Tool: tool{Command: command}}
+// gitIn runs git in dir, apart from the developer's settings, which could sign a commit or name a hook.
+func gitIn(t *testing.T, dir string, args ...string) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=t",
+		"GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
 
-func stop(heldBack bool) func(r repos) input {
-	return func(r repos) input { return input{Event: "Stop", Dir: r.project, HeldBack: heldBack} }
-}
-
-func write(name, src string) func(t *testing.T, r repos) {
-	return func(t *testing.T, r repos) { put(t, filepath.Join(r.project, name), src) }
+func put(t *testing.T, path, src string) {
+	claim.Must(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	claim.Must(t, os.WriteFile(path, []byte(src), 0o644))
 }
 
 // setUp makes the checkouts in a fresh directory, each with one commit.
@@ -255,27 +266,16 @@ func setUp(t *testing.T) repos {
 	return r
 }
 
-// commit makes a git repository at dir whose one commit holds a go.mod and an order.go.
-func commit(t *testing.T, dir, mod, src string) {
-	put(t, filepath.Join(dir, "go.mod"), mod)
-	put(t, filepath.Join(dir, "order.go"), src)
-	gitIn(t, dir, "init", "-q")
-	gitIn(t, dir, "add", ".")
-	gitIn(t, dir, "commit", "-qm", "first")
-}
-
-func put(t *testing.T, path, src string) {
-	claim.Must(t, os.MkdirAll(filepath.Dir(path), 0o755))
-	claim.Must(t, os.WriteFile(path, []byte(src), 0o644))
-}
-
-// gitIn runs git in dir, apart from the developer's settings, which could sign a commit or name a hook.
-func gitIn(t *testing.T, dir string, args ...string) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=t",
-		"GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
+func shell(dir func(r repos) string, command string) func(r repos) input {
+	return func(r repos) input {
+		return input{Event: "PostToolUse", Call: r.call, Dir: dir(r), Tool: tool{Command: command}}
 	}
+}
+
+func stop(heldBack bool) func(r repos) input {
+	return func(r repos) input { return input{Event: "Stop", Dir: r.project, HeldBack: heldBack} }
+}
+
+func write(name, src string) func(t *testing.T, r repos) {
+	return func(t *testing.T, r repos) { put(t, filepath.Join(r.project, name), src) }
 }

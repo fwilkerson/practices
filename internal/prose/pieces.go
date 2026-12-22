@@ -14,113 +14,8 @@ import (
 // exampleOutput matches the comment of an Example that holds its output, which go test checks.
 var exampleOutput = regexp.MustCompile(`(?i)^(unordered )?output:`)
 
-// goPieces returns a piece for each comment of the Go file at path, which holds src. A package's doc is a doc piece.
-// A comment that holds only directives, such as //go:embed, is no piece. Neither is the output of an Example. A
-// generated file has none.
-func goPieces(path string, src []byte, tests map[Reader]string) ([]Piece, error) {
-	if style.Generated(src) {
-		return nil, nil
-	}
-
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
-	}
-
-	about := map[*ast.CommentGroup][]ast.Node{}
-	for n, groups := range ast.NewCommentMap(fset, f, f.Comments) {
-		for _, g := range groups {
-			about[g] = append(about[g], n)
-		}
-	}
-
-	var pieces []Piece
-	for _, g := range f.Comments {
-		if text := strings.TrimSpace(g.Text()); text == "" || exampleOutput.MatchString(text) {
-			continue
-		}
-
-		p := Piece{Reader: doc, Path: path, Line: fset.PositionFor(g.Pos(), false).Line}
-		p.Key = key(doc, tests, g.Text(), "")
-		if g != f.Doc {
-			p.Reader, p.Key = comment, key(comment, tests, g.Text(), codeOf(fset, f, src, about[g]))
-		}
-
-		pieces = append(pieces, p)
-	}
-
-	return pieces, nil
-}
-
-// codeOf returns the source of nodes, in the order of the file, with every comment inside them left out. A node that
-// is the file itself adds nothing, so a comment that CommentMap gives to no declaration is about no code.
-func codeOf(fset *token.FileSet, f *ast.File, src []byte, nodes []ast.Node) string {
-	slices.SortFunc(nodes, func(a, b ast.Node) int { return int(a.Pos() - b.Pos()) })
-	tf := fset.File(f.Pos())
-	var code strings.Builder
-	for _, n := range nodes {
-		if n == f {
-			continue
-		}
-
-		at := tf.Offset(n.Pos())
-		for _, g := range f.Comments {
-			for _, c := range g.List {
-				if c.Pos() >= n.Pos() && c.End() <= n.End() {
-					code.Write(src[at:tf.Offset(c.Pos())])
-					at = tf.Offset(c.End())
-				}
-			}
-		}
-
-		code.Write(src[at:tf.Offset(n.End())])
-		code.WriteString("\n")
-	}
-
-	return code.String()
-}
-
 // listItem matches the line that starts an item of a Markdown list.
 var listItem = regexp.MustCompile(`^\s*([-*+]|\d+[.)])\s`)
-
-// markdownPieces returns a piece for each paragraph or list item of the Markdown file at path, which holds src. It
-// skips a fenced code block, an indented code block, a heading, an HTML comment and a YAML front matter.
-func markdownPieces(path string, src []byte, tests map[Reader]string) ([]Piece, error) {
-	var (
-		pieces []Piece
-		text   []string
-		start  int
-	)
-	end := func() {
-		if len(text) > 0 {
-			pieces = append(pieces, Piece{Reader: doc, Path: path, Line: start, Key: key(doc, tests,
-				strings.Join(text, "\n"), "")})
-		}
-
-		text = nil
-	}
-
-	var m markdown
-	for i, line := range strings.Split(string(src), "\n") {
-		switch m.kind(i, line) {
-		case prose:
-			if len(text) == 0 {
-				start = i + 1
-			}
-
-			text = append(text, line)
-		case item:
-			end()
-			start, text = i+1, []string{line}
-		default:
-			end()
-		}
-	}
-
-	end()
-	return pieces, nil
-}
 
 // lineKind is what a line of a Markdown file is to markdownPieces.
 type lineKind int
@@ -176,5 +71,110 @@ func capturePieces(path string, src []byte, tests map[Reader]string) ([]Piece, e
 		pieces = append(pieces, Piece{Reader: shown, Path: path, Line: l.line, Key: key(shown, tests, l.text, "")})
 	}
 
+	return pieces, nil
+}
+
+// codeOf returns the source of nodes, in the order of the file, with every comment inside them left out. A node that
+// is the file itself adds nothing, so a comment that CommentMap gives to no declaration is about no code.
+func codeOf(fset *token.FileSet, f *ast.File, src []byte, nodes []ast.Node) string {
+	slices.SortFunc(nodes, func(a, b ast.Node) int { return int(a.Pos() - b.Pos()) })
+	tf := fset.File(f.Pos())
+	var code strings.Builder
+	for _, n := range nodes {
+		if n == f {
+			continue
+		}
+
+		at := tf.Offset(n.Pos())
+		for _, g := range f.Comments {
+			for _, c := range g.List {
+				if c.Pos() >= n.Pos() && c.End() <= n.End() {
+					code.Write(src[at:tf.Offset(c.Pos())])
+					at = tf.Offset(c.End())
+				}
+			}
+		}
+
+		code.Write(src[at:tf.Offset(n.End())])
+		code.WriteString("\n")
+	}
+
+	return code.String()
+}
+
+// goPieces returns a piece for each comment of the Go file at path, which holds src. A package's doc is a doc piece.
+// A comment that holds only directives, such as //go:embed, is no piece. Neither is the output of an Example. A
+// generated file has none.
+func goPieces(path string, src []byte, tests map[Reader]string) ([]Piece, error) {
+	if style.Generated(src) {
+		return nil, nil
+	}
+
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+
+	about := map[*ast.CommentGroup][]ast.Node{}
+	for n, groups := range ast.NewCommentMap(fset, f, f.Comments) {
+		for _, g := range groups {
+			about[g] = append(about[g], n)
+		}
+	}
+
+	var pieces []Piece
+	for _, g := range f.Comments {
+		if text := strings.TrimSpace(g.Text()); text == "" || exampleOutput.MatchString(text) {
+			continue
+		}
+
+		p := Piece{Reader: doc, Path: path, Line: fset.PositionFor(g.Pos(), false).Line}
+		p.Key = key(doc, tests, g.Text(), "")
+		if g != f.Doc {
+			p.Reader, p.Key = comment, key(comment, tests, g.Text(), codeOf(fset, f, src, about[g]))
+		}
+
+		pieces = append(pieces, p)
+	}
+
+	return pieces, nil
+}
+
+// markdownPieces returns a piece for each paragraph or list item of the Markdown file at path, which holds src. It
+// skips a fenced code block, an indented code block, a heading, an HTML comment and a YAML front matter.
+func markdownPieces(path string, src []byte, tests map[Reader]string) ([]Piece, error) {
+	var (
+		pieces []Piece
+		text   []string
+		start  int
+	)
+	end := func() {
+		if len(text) > 0 {
+			pieces = append(pieces, Piece{Reader: doc, Path: path, Line: start, Key: key(doc, tests,
+				strings.Join(text, "\n"), "")})
+		}
+
+		text = nil
+	}
+
+	var m markdown
+	for i, line := range strings.Split(string(src), "\n") {
+		switch m.kind(i, line) {
+		case prose:
+			if len(text) == 0 {
+				start = i + 1
+			}
+
+			text = append(text, line)
+		case item:
+			end()
+			start, text = i+1, []string{line}
+		default:
+			end()
+		}
+	}
+
+	end()
 	return pieces, nil
 }

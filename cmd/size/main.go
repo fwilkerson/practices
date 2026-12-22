@@ -67,22 +67,16 @@ import (
 	"github.com/fwilkerson/practices/internal/style"
 )
 
+// A line that is not blank is one of these kinds. codeLine is the greater, so a line with both counts as code.
+const (
+	commentLine = iota + 1
+	codeLine
+)
+
 type count struct {
 	code, fake, test, bench, generated, comment int
 	// byKind holds the count of the comment lines of each kind.
 	byKind [numKinds]int
-}
-
-func (c *count) add(o count) {
-	c.code += o.code
-	c.fake += o.fake
-	c.test += o.test
-	c.bench += o.bench
-	c.generated += o.generated
-	c.comment += o.comment
-	for k, n := range o.byKind {
-		c.byKind[k] += n
-	}
 }
 
 type row struct {
@@ -117,6 +111,176 @@ func main() {
 
 	report(os.Stdout, rows, *byKind)
 }
+
+func (c *count) add(o count) {
+	c.code += o.code
+	c.fake += o.fake
+	c.test += o.test
+	c.bench += o.bench
+	c.generated += o.generated
+	c.comment += o.comment
+	for k, n := range o.byKind {
+		c.byKind[k] += n
+	}
+}
+
+// cells returns c's cells in a row of report's table, in the order of its headings. With byKind, they are c's nine
+// kinds. Otherwise they are c's six columns and the two percentages.
+func (c count) cells(byKind bool) []any {
+	if !byKind {
+		return []any{c.code, c.fake, c.test, c.bench, c.generated, c.comment,
+			percent(c.test, c.code), percent(c.comment, c.code+c.fake+c.test+c.bench)}
+	}
+
+	cells := make([]any, numKinds)
+	for k, n := range c.byKind {
+		cells[k] = n
+	}
+
+	return cells
+}
+
+// codeToColumn moves c's code lines to the column for path's kind of file: comment, bench, test or fake. Any other
+// file keeps them as code.
+func codeToColumn(c count, path string) count {
+	switch {
+	case filepath.Base(path) == "example_test.go":
+		c.comment, c.code = c.comment+c.code, 0
+		c.byKind = [numKinds]int{example: c.comment}
+	case strings.HasSuffix(path, "_bench_test.go"):
+		c.bench, c.code = c.code, 0
+	case isTest(path):
+		c.test, c.code = c.code, 0
+	case filepath.Base(path) == "fake.go":
+		c.fake, c.code = c.code, 0
+	}
+
+	return c
+}
+
+func file(path string) (count, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return count{}, err
+	}
+
+	c, err := lines(src)
+	switch {
+	case err != nil:
+		return count{}, fmt.Errorf("%s: %w", path, err)
+	case style.Generated(src):
+		return count{generated: c.code + c.comment}, nil
+	}
+
+	if c.byKind, err = commentKinds(path, src); err != nil {
+		return count{}, fmt.Errorf("%s: %w", path, err)
+	}
+
+	return codeToColumn(c, path), nil
+}
+
+// lineKinds returns the kind of each line of src, indexed by line number from 1. A blank line's kind is 0. The slice
+// may end with a blank entry past the last line.
+func lineKinds(src []byte) ([]int, error) {
+	kinds := make([]int, bytes.Count(src, []byte("\n"))+2)
+
+	var errs scanner.ErrorList
+	f := token.NewFileSet().AddFile("", -1, len(src))
+	var s scanner.Scanner
+
+	s.Init(f, src, errs.Add, scanner.ScanComments)
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+
+		if tok == token.SEMICOLON && lit == "\n" {
+			continue // The scanner inserted this semicolon, so no one wrote it.
+		}
+
+		kind := codeLine
+		if tok == token.COMMENT {
+			kind = commentLine
+		}
+
+		first := f.PositionFor(pos, false).Line // A //line comment renumbers the lines that f.Line reports.
+		for l := first; l <= first+strings.Count(lit, "\n"); l++ {
+			kinds[l] = max(kinds[l], kind)
+		}
+	}
+
+	return kinds, errs.Err()
+}
+
+// lines counts each line of src as code, comment or blank. A line with any code is code. A line with only a comment
+// is comment.
+func lines(src []byte) (count, error) {
+	kinds, err := lineKinds(src)
+	if err != nil {
+		return count{}, err
+	}
+
+	var c count
+	for _, k := range kinds {
+		switch k {
+		case codeLine:
+			c.code++
+		case commentLine:
+			c.comment++
+		}
+	}
+
+	return c, nil
+}
+
+func percent(n, of int) string {
+	if of == 0 {
+		return "-"
+	}
+
+	return fmt.Sprintf("%d%%", 100*n/of)
+}
+
+// report writes a table to w: a line of headings, then a line for each of rows. A row with no name is a blank line.
+// The table is the first of the package doc. With byKind, it is the -comments table.
+func report(w io.Writer, rows []row, byKind bool) {
+	heads := []string{"code", "fake", "test", "bench", "generated", "comment", "test%", "comment%"}
+	if byKind {
+		heads = kindNames[:]
+	}
+
+	width := len("total")
+	for _, r := range rows {
+		width = max(width, len(r.name))
+	}
+
+	line := func(name string, cells []any) {
+		_, _ = fmt.Fprintf(w, "%-*s", width, name)
+		for i, c := range cells {
+			_, _ = fmt.Fprintf(w, " %*v", max(6, len(heads[i])+1), c)
+		}
+
+		_, _ = fmt.Fprintln(w)
+	}
+
+	titles := make([]any, len(heads))
+	for i, h := range heads {
+		titles[i] = h
+	}
+
+	line("", titles)
+	for _, r := range rows {
+		if r.name == "" {
+			_, _ = fmt.Fprintln(w)
+			continue
+		}
+
+		line(r.name, r.cells(byKind))
+	}
+}
+
+func skip(e fs.DirEntry) bool { return e.IsDir() && style.SkipsDir(e.Name()) }
 
 // tally returns a row for each subdirectory of root. A last row holds root's own Go files, if it has any. It also
 // returns root's total.
@@ -175,168 +339,4 @@ func tree(root string) (total count, err error) {
 	})
 
 	return total, err
-}
-
-func skip(e fs.DirEntry) bool { return e.IsDir() && style.SkipsDir(e.Name()) }
-
-func file(path string) (count, error) {
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return count{}, err
-	}
-
-	c, err := lines(src)
-	switch {
-	case err != nil:
-		return count{}, fmt.Errorf("%s: %w", path, err)
-	case style.Generated(src):
-		return count{generated: c.code + c.comment}, nil
-	}
-
-	if c.byKind, err = commentKinds(path, src); err != nil {
-		return count{}, fmt.Errorf("%s: %w", path, err)
-	}
-
-	return codeToColumn(c, path), nil
-}
-
-// codeToColumn moves c's code lines to the column for path's kind of file: comment, bench, test or fake. Any other
-// file keeps them as code.
-func codeToColumn(c count, path string) count {
-	switch {
-	case filepath.Base(path) == "example_test.go":
-		c.comment, c.code = c.comment+c.code, 0
-		c.byKind = [numKinds]int{example: c.comment}
-	case strings.HasSuffix(path, "_bench_test.go"):
-		c.bench, c.code = c.code, 0
-	case isTest(path):
-		c.test, c.code = c.code, 0
-	case filepath.Base(path) == "fake.go":
-		c.fake, c.code = c.code, 0
-	}
-
-	return c
-}
-
-// lines counts each line of src as code, comment or blank. A line with any code is code. A line with only a comment
-// is comment.
-func lines(src []byte) (count, error) {
-	kinds, err := lineKinds(src)
-	if err != nil {
-		return count{}, err
-	}
-
-	var c count
-	for _, k := range kinds {
-		switch k {
-		case codeLine:
-			c.code++
-		case commentLine:
-			c.comment++
-		}
-	}
-
-	return c, nil
-}
-
-// A line that is not blank is one of these kinds. codeLine is the greater, so a line with both counts as code.
-const (
-	commentLine = iota + 1
-	codeLine
-)
-
-// lineKinds returns the kind of each line of src, indexed by line number from 1. A blank line's kind is 0. The slice
-// may end with a blank entry past the last line.
-func lineKinds(src []byte) ([]int, error) {
-	kinds := make([]int, bytes.Count(src, []byte("\n"))+2)
-
-	var errs scanner.ErrorList
-	f := token.NewFileSet().AddFile("", -1, len(src))
-	var s scanner.Scanner
-
-	s.Init(f, src, errs.Add, scanner.ScanComments)
-	for {
-		pos, tok, lit := s.Scan()
-		if tok == token.EOF {
-			break
-		}
-
-		if tok == token.SEMICOLON && lit == "\n" {
-			continue // The scanner inserted this semicolon, so no one wrote it.
-		}
-
-		kind := codeLine
-		if tok == token.COMMENT {
-			kind = commentLine
-		}
-
-		first := f.PositionFor(pos, false).Line // A //line comment renumbers the lines that f.Line reports.
-		for l := first; l <= first+strings.Count(lit, "\n"); l++ {
-			kinds[l] = max(kinds[l], kind)
-		}
-	}
-
-	return kinds, errs.Err()
-}
-
-// report writes a table to w: a line of headings, then a line for each of rows. A row with no name is a blank line.
-// The table is the first of the package doc. With byKind, it is the -comments table.
-func report(w io.Writer, rows []row, byKind bool) {
-	heads := []string{"code", "fake", "test", "bench", "generated", "comment", "test%", "comment%"}
-	if byKind {
-		heads = kindNames[:]
-	}
-
-	width := len("total")
-	for _, r := range rows {
-		width = max(width, len(r.name))
-	}
-
-	line := func(name string, cells []any) {
-		_, _ = fmt.Fprintf(w, "%-*s", width, name)
-		for i, c := range cells {
-			_, _ = fmt.Fprintf(w, " %*v", max(6, len(heads[i])+1), c)
-		}
-
-		_, _ = fmt.Fprintln(w)
-	}
-
-	titles := make([]any, len(heads))
-	for i, h := range heads {
-		titles[i] = h
-	}
-
-	line("", titles)
-	for _, r := range rows {
-		if r.name == "" {
-			_, _ = fmt.Fprintln(w)
-			continue
-		}
-
-		line(r.name, r.cells(byKind))
-	}
-}
-
-// cells returns c's cells in a row of report's table, in the order of its headings. With byKind, they are c's nine
-// kinds. Otherwise they are c's six columns and the two percentages.
-func (c count) cells(byKind bool) []any {
-	if !byKind {
-		return []any{c.code, c.fake, c.test, c.bench, c.generated, c.comment,
-			percent(c.test, c.code), percent(c.comment, c.code+c.fake+c.test+c.bench)}
-	}
-
-	cells := make([]any, numKinds)
-	for k, n := range c.byKind {
-		cells[k] = n
-	}
-
-	return cells
-}
-
-func percent(n, of int) string {
-	if of == 0 {
-		return "-"
-	}
-
-	return fmt.Sprintf("%d%%", 100*n/of)
 }

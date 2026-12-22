@@ -72,6 +72,17 @@ type failure struct {
 	points int
 }
 
+type source struct {
+	fset  *token.FileSet
+	path  string
+	src   []byte
+	lines [][]byte
+
+	// firstByShape holds the first function found with each shape of body, such as "Total in order/order.go". A later
+	// function with the same shape is a duplicate, and is not stored. All files share this map.
+	firstByShape map[string]string
+}
+
 func main() {
 	flag.Parse()
 	roots := flag.Args()
@@ -96,6 +107,104 @@ func main() {
 
 	if len(failures) > 0 {
 		os.Exit(1)
+	}
+}
+
+func (s source) codeLines(n ast.Node) (count int) {
+	for _, line := range s.lines[s.position(n.Pos()).Line-1 : s.position(n.End()).Line] {
+		if text := bytes.TrimSpace(line); len(text) > 0 && !bytes.HasPrefix(text, []byte("//")) {
+			count++
+		}
+	}
+
+	return count
+}
+
+func (s source) failures(fn *ast.FuncDecl) []failure {
+	var failures []failure
+	fail := func(at token.Pos, points int, format string, args ...any) {
+		if points > 0 {
+			msg := fn.Name.Name + " " + fmt.Sprintf(format, args...)
+			failures = append(failures, failure{s.path, s.position(at).Line, msg, points})
+		}
+	}
+
+	cost := complexity(0, fn.Body)
+	fail(fn.Pos(), pointsLost(cost, maxComplexity), "has a cognitive complexity of %d, over %d", cost, maxComplexity)
+	length := s.length(fn)
+	fail(fn.Pos(), pointsLost(length, maxLines), "holds %d lines of code, over %d", length, maxLines)
+	params := fn.Type.Params.NumFields()
+	fail(fn.Pos(), pointsLost(params, maxParameters), "takes %d parameters, over %d", params, maxParameters)
+	for _, cond := range conditions(fn.Body) {
+		n := operators(cond)
+		fail(cond.Pos(), pointsLost(n, maxOperators), "has a condition with %d of && and ||", n)
+	}
+
+	if callee := passesThroughTo(fn); callee != "" {
+		fail(fn.Pos(), 1, "only hands its parameters on to %s", callee)
+	}
+
+	if first := s.repeats(fn); first != "" {
+		fail(fn.Pos(), 1, "repeats the body of %s", first)
+	}
+
+	return failures
+}
+
+func (s source) length(fn *ast.FuncDecl) int {
+	lines := s.codeLines(fn)
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		_, body := switchParts(n)
+		if body == nil {
+			return true
+		}
+
+		longest := 0
+		for _, c := range body.List {
+			lines -= s.codeLines(c)
+			longest = max(longest, s.codeLines(c))
+		}
+
+		lines += longest
+		return false // A switch inside a case is part of that case's lines, which are counted by now.
+	})
+
+	return lines
+}
+
+// position ignores //line directives, which can name a line that is not in the file.
+func (s source) position(p token.Pos) token.Position { return s.fset.PositionFor(p, false) }
+
+// repeats returns the first function with the same body as fn, or "" if fn is the first.
+func (s source) repeats(fn *ast.FuncDecl) string {
+	// One statement can fill many lines and still do little, such as a return of a struct literal.
+	if s.codeLines(fn.Body) < minDuplicateLines || len(fn.Body.List) < 2 {
+		return ""
+	}
+
+	shape := s.shape(fn.Body)
+	first, ok := s.firstByShape[shape]
+	if !ok {
+		s.firstByShape[shape] = fn.Name.Name + " in " + s.path
+	}
+
+	return first
+}
+
+// shape returns body's tokens, with only the kind of each name and literal. Both a += 1 and b += 2 give
+// "IDENT += INT ;".
+func (s source) shape(body *ast.BlockStmt) string {
+	text := s.src[s.position(body.Pos()).Offset:s.position(body.End()).Offset]
+	var sc scanner.Scanner
+	sc.Init(token.NewFileSet().AddFile("", -1, len(text)), text, nil, 0)
+	var shape strings.Builder
+	for {
+		_, tok, _ := sc.Scan()
+		if tok == token.EOF {
+			return shape.String()
+		}
+
+		shape.WriteString(tok.String() + " ")
 	}
 }
 
@@ -133,140 +242,6 @@ func checkFile(path string, src []byte, firstByShape map[string]string) ([]failu
 	}
 
 	return failures, nil
-}
-
-type source struct {
-	fset  *token.FileSet
-	path  string
-	src   []byte
-	lines [][]byte
-
-	// firstByShape holds the first function found with each shape of body, such as "Total in order/order.go". A later
-	// function with the same shape is a duplicate, and is not stored. All files share this map.
-	firstByShape map[string]string
-}
-
-func (s source) failures(fn *ast.FuncDecl) []failure {
-	var failures []failure
-	fail := func(at token.Pos, points int, format string, args ...any) {
-		if points > 0 {
-			msg := fn.Name.Name + " " + fmt.Sprintf(format, args...)
-			failures = append(failures, failure{s.path, s.position(at).Line, msg, points})
-		}
-	}
-
-	cost := complexity(0, fn.Body)
-	fail(fn.Pos(), pointsLost(cost, maxComplexity), "has a cognitive complexity of %d, over %d", cost, maxComplexity)
-	length := s.length(fn)
-	fail(fn.Pos(), pointsLost(length, maxLines), "holds %d lines of code, over %d", length, maxLines)
-	params := fn.Type.Params.NumFields()
-	fail(fn.Pos(), pointsLost(params, maxParameters), "takes %d parameters, over %d", params, maxParameters)
-	for _, cond := range conditions(fn.Body) {
-		n := operators(cond)
-		fail(cond.Pos(), pointsLost(n, maxOperators), "has a condition with %d of && and ||", n)
-	}
-
-	if callee := passesThroughTo(fn); callee != "" {
-		fail(fn.Pos(), 1, "only hands its parameters on to %s", callee)
-	}
-
-	if first := s.repeats(fn); first != "" {
-		fail(fn.Pos(), 1, "repeats the body of %s", first)
-	}
-
-	return failures
-}
-
-// position ignores //line directives, which can name a line that is not in the file.
-func (s source) position(p token.Pos) token.Position { return s.fset.PositionFor(p, false) }
-
-func pointsLost(count, limit int) int {
-	leastFailing := limit + 1
-	switch {
-	case count >= 2*leastFailing:
-		return 2
-	case count >= leastFailing:
-		return 1
-	}
-
-	return 0
-}
-
-func (s source) length(fn *ast.FuncDecl) int {
-	lines := s.codeLines(fn)
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		_, body := switchParts(n)
-		if body == nil {
-			return true
-		}
-
-		longest := 0
-		for _, c := range body.List {
-			lines -= s.codeLines(c)
-			longest = max(longest, s.codeLines(c))
-		}
-
-		lines += longest
-		return false // A switch inside a case is part of that case's lines, which are counted by now.
-	})
-
-	return lines
-}
-
-func (s source) codeLines(n ast.Node) (count int) {
-	for _, line := range s.lines[s.position(n.Pos()).Line-1 : s.position(n.End()).Line] {
-		if text := bytes.TrimSpace(line); len(text) > 0 && !bytes.HasPrefix(text, []byte("//")) {
-			count++
-		}
-	}
-
-	return count
-}
-
-func switchParts(n ast.Node) (header []ast.Node, body *ast.BlockStmt) {
-	switch s := n.(type) {
-	case *ast.SwitchStmt:
-		return []ast.Node{s.Init, s.Tag}, s.Body
-	case *ast.TypeSwitchStmt:
-		return []ast.Node{s.Init, s.Assign}, s.Body
-	case *ast.SelectStmt:
-		return nil, s.Body
-	}
-
-	return nil, nil
-}
-
-// repeats returns the first function with the same body as fn, or "" if fn is the first.
-func (s source) repeats(fn *ast.FuncDecl) string {
-	// One statement can fill many lines and still do little, such as a return of a struct literal.
-	if s.codeLines(fn.Body) < minDuplicateLines || len(fn.Body.List) < 2 {
-		return ""
-	}
-
-	shape := s.shape(fn.Body)
-	first, ok := s.firstByShape[shape]
-	if !ok {
-		s.firstByShape[shape] = fn.Name.Name + " in " + s.path
-	}
-
-	return first
-}
-
-// shape returns body's tokens, with only the kind of each name and literal. Both a += 1 and b += 2 give
-// "IDENT += INT ;".
-func (s source) shape(body *ast.BlockStmt) string {
-	text := s.src[s.position(body.Pos()).Offset:s.position(body.End()).Offset]
-	var sc scanner.Scanner
-	sc.Init(token.NewFileSet().AddFile("", -1, len(text)), text, nil, 0)
-	var shape strings.Builder
-	for {
-		_, tok, _ := sc.Scan()
-		if tok == token.EOF {
-			return shape.String()
-		}
-
-		shape.WriteString(tok.String() + " ")
-	}
 }
 
 // complexity returns the cognitive complexity of nodes that are nested depth levels deep.
@@ -312,6 +287,24 @@ func complexity(depth int, nodes ...ast.Node) (cost int) {
 	return cost
 }
 
+func conditions(body *ast.BlockStmt) []ast.Expr {
+	var conds []ast.Expr
+	for n := range ast.Preorder(body) {
+		switch n := n.(type) {
+		case *ast.IfStmt:
+			conds = append(conds, n.Cond)
+		case *ast.ForStmt:
+			if n.Cond != nil {
+				conds = append(conds, n.Cond)
+			}
+		case *ast.CaseClause:
+			conds = append(conds, n.List...)
+		}
+	}
+
+	return conds
+}
+
 func costliestCase(depth int, body *ast.BlockStmt) (cost int) {
 	for _, c := range body.List {
 		cost = max(cost, complexity(depth, c))
@@ -331,6 +324,47 @@ func elseCost(depth int, els ast.Stmt) int {
 	return 0
 }
 
+// localCallee returns "" if call calls anything but a function of fn's package or a method of fn's receiver.
+func localCallee(fn *ast.FuncDecl, call *ast.CallExpr) string {
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		// A builtin such as len, and a type such as string, belong to Go and not to fn's package.
+		if types.Universe.Lookup(fun.Name) == nil {
+			return fun.Name
+		}
+	case *ast.SelectorExpr:
+		if x, ok := fun.X.(*ast.Ident); ok && x.Name == receiver(fn) {
+			return x.Name + "." + fun.Sel.Name
+		}
+	}
+
+	return ""
+}
+
+func logical(e ast.Expr) (*ast.BinaryExpr, bool) {
+	b, ok := ast.Unparen(e).(*ast.BinaryExpr)
+	return b, ok && (b.Op == token.LAND || b.Op == token.LOR)
+}
+
+func onlyCall(body *ast.BlockStmt) *ast.CallExpr {
+	if len(body.List) != 1 {
+		return nil
+	}
+
+	var e ast.Expr
+	switch s := body.List[0].(type) {
+	case *ast.ReturnStmt:
+		if len(s.Results) == 1 {
+			e = s.Results[0]
+		}
+	case *ast.ExprStmt:
+		e = s.X
+	}
+
+	call, _ := e.(*ast.CallExpr)
+	return call
+}
+
 // operatorCost returns what e adds to the complexity, so that a chain of one operator costs 1 in total. Go parses
 // a && b && c as (a && b) && c. The && in the parentheses costs 1, and the other one costs 0.
 func operatorCost(e *ast.BinaryExpr) int {
@@ -346,29 +380,6 @@ func operatorCost(e *ast.BinaryExpr) int {
 	}
 
 	return cost
-}
-
-func logical(e ast.Expr) (*ast.BinaryExpr, bool) {
-	b, ok := ast.Unparen(e).(*ast.BinaryExpr)
-	return b, ok && (b.Op == token.LAND || b.Op == token.LOR)
-}
-
-func conditions(body *ast.BlockStmt) []ast.Expr {
-	var conds []ast.Expr
-	for n := range ast.Preorder(body) {
-		switch n := n.(type) {
-		case *ast.IfStmt:
-			conds = append(conds, n.Cond)
-		case *ast.ForStmt:
-			if n.Cond != nil {
-				conds = append(conds, n.Cond)
-			}
-		case *ast.CaseClause:
-			conds = append(conds, n.List...)
-		}
-	}
-
-	return conds
 }
 
 func operators(cond ast.Expr) int {
@@ -420,40 +431,16 @@ func passesThroughTo(fn *ast.FuncDecl) string {
 	return localCallee(fn, call)
 }
 
-func onlyCall(body *ast.BlockStmt) *ast.CallExpr {
-	if len(body.List) != 1 {
-		return nil
+func pointsLost(count, limit int) int {
+	leastFailing := limit + 1
+	switch {
+	case count >= 2*leastFailing:
+		return 2
+	case count >= leastFailing:
+		return 1
 	}
 
-	var e ast.Expr
-	switch s := body.List[0].(type) {
-	case *ast.ReturnStmt:
-		if len(s.Results) == 1 {
-			e = s.Results[0]
-		}
-	case *ast.ExprStmt:
-		e = s.X
-	}
-
-	call, _ := e.(*ast.CallExpr)
-	return call
-}
-
-// localCallee returns "" if call calls anything but a function of fn's package or a method of fn's receiver.
-func localCallee(fn *ast.FuncDecl, call *ast.CallExpr) string {
-	switch fun := call.Fun.(type) {
-	case *ast.Ident:
-		// A builtin such as len, and a type such as string, belong to Go and not to fn's package.
-		if types.Universe.Lookup(fun.Name) == nil {
-			return fun.Name
-		}
-	case *ast.SelectorExpr:
-		if x, ok := fun.X.(*ast.Ident); ok && x.Name == receiver(fn) {
-			return x.Name + "." + fun.Sel.Name
-		}
-	}
-
-	return ""
+	return 0
 }
 
 func receiver(fn *ast.FuncDecl) string {
@@ -462,4 +449,17 @@ func receiver(fn *ast.FuncDecl) string {
 	}
 
 	return fn.Recv.List[0].Names[0].Name
+}
+
+func switchParts(n ast.Node) (header []ast.Node, body *ast.BlockStmt) {
+	switch s := n.(type) {
+	case *ast.SwitchStmt:
+		return []ast.Node{s.Init, s.Tag}, s.Body
+	case *ast.TypeSwitchStmt:
+		return []ast.Node{s.Init, s.Assign}, s.Body
+	case *ast.SelectStmt:
+		return nil, s.Body
+	}
+
+	return nil, nil
 }

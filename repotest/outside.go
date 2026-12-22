@@ -11,6 +11,10 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
+// packageLine is the go list format of one package: its module, its path, its imports, then those of its tests.
+const packageLine = `{{.Module.Path}}|{{.ImportPath}}|{{join .Imports " "}}|{{join .TestImports " "}} ` +
+	`{{join .XTestImports " "}}`
+
 // Outside fails t on a package that imports a module which outside does not list for it. A key of outside is the path
 // of a package within the module, such as "internal/feed", or "." for the root. Its value lists the paths of modules,
 // or of packages in them. Outside reads the imports of tests too. The standard library needs no row, and neither does
@@ -26,9 +30,26 @@ func Outside(t testing.TB, outside map[string][]string) {
 	}
 }
 
-// packageLine is the go list format of one package: its module, its path, its imports, then those of its tests.
-const packageLine = `{{.Module.Path}}|{{.ImportPath}}|{{join .Imports " "}}|{{join .TestImports " "}} ` +
-	`{{join .XTestImports " "}}`
+// foreign returns each of imports, split at spaces, that is not in free and in none of the modules listed.
+func foreign(imports string, free, listed []string) []string {
+	return slices.DeleteFunc(strings.Fields(imports), func(imp string) bool {
+		return slices.Contains(free, imp) || slices.ContainsFunc(listed, func(mod string) bool {
+			return imp == mod || strings.HasPrefix(imp, mod+"/")
+		})
+	})
+}
+
+// goList returns what go list prints to its standard output for args, in the module at root.
+func goList(root string, args ...string) (string, error) {
+	var out, failed bytes.Buffer
+	cmd := exec.Command("go", append([]string{"list"}, args...)...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = root, &out, &failed
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("go list: %w\n%s", err, &failed)
+	}
+
+	return out.String(), nil
+}
 
 // unlisted returns a problem for each import in the module at root that Outside reports.
 func unlisted(root string, outside map[string][]string) ([]string, error) {
@@ -63,25 +84,4 @@ func unlisted(root string, outside map[string][]string) ([]string, error) {
 	}
 
 	return problems, nil
-}
-
-// foreign returns each of imports, split at spaces, that is not in free and in none of the modules listed.
-func foreign(imports string, free, listed []string) []string {
-	return slices.DeleteFunc(strings.Fields(imports), func(imp string) bool {
-		return slices.Contains(free, imp) || slices.ContainsFunc(listed, func(mod string) bool {
-			return imp == mod || strings.HasPrefix(imp, mod+"/")
-		})
-	})
-}
-
-// goList returns what go list prints to its standard output for args, in the module at root.
-func goList(root string, args ...string) (string, error) {
-	var out, failed bytes.Buffer
-	cmd := exec.Command("go", append([]string{"list"}, args...)...)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = root, &out, &failed
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("go list: %w\n%s", err, &failed)
-	}
-
-	return out.String(), nil
 }

@@ -74,15 +74,10 @@ func TestBlind(t *testing.T) {
 	}
 }
 
-// pieceLines returns the line that each item of blind, a sheet that Blind wrote, names for its piece.
-func pieceLines(blind string) []int {
-	var lines []int
-	for _, m := range regexp.MustCompile(BlindName+`:(\d+)\.`).FindAllStringSubmatch(blind, -1) {
-		n, _ := strconv.Atoi(m[1])
-		lines = append(lines, n)
+func TestParseLabelsRefuses(t *testing.T) {
+	if _, err := ParseLabels(strings.Replace(sheet, "Piece: Total is what", "Piece: nowhere", 1)); err == nil {
+		t.Error("ParseLabels took an item whose Piece is in no line of its block")
 	}
-
-	return lines
 }
 
 func TestScore(t *testing.T) {
@@ -102,8 +97,13 @@ func TestScore(t *testing.T) {
 	}
 }
 
-func TestParseLabelsRefuses(t *testing.T) {
-	if _, err := ParseLabels(strings.Replace(sheet, "Piece: Total is what", "Piece: nowhere", 1)); err == nil {
-		t.Error("ParseLabels took an item whose Piece is in no line of its block")
+// pieceLines returns the line that each item of blind, a sheet that Blind wrote, names for its piece.
+func pieceLines(blind string) []int {
+	var lines []int
+	for _, m := range regexp.MustCompile(BlindName+`:(\d+)\.`).FindAllStringSubmatch(blind, -1) {
+		n, _ := strconv.Atoi(m[1])
+		lines = append(lines, n)
 	}
+
+	return lines
 }

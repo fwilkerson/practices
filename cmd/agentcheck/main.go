@@ -58,6 +58,12 @@ import (
 	"github.com/fwilkerson/practices/internal/style"
 )
 
+// hookEnv names the variable that Claude Code sets for a hook's command, and for no other command it runs.
+const hookEnv = "CLAUDE_PROJECT_DIR"
+
+// entered matches a directory that a command enters, with cd or a -C flag such as git's.
+var entered = regexp.MustCompile(`(?:^|[^\w-])(?:cd|-C)\s+([^\s;&|)]+)`)
+
 // input is the part of a Claude Code hook's input that agentcheck reads.
 type input struct {
 	Event    string `json:"hook_event_name"`
@@ -77,9 +83,6 @@ type snapshot struct {
 	Heads map[string]string
 	Sums  map[string]string
 }
-
-// hookEnv names the variable that Claude Code sets for a hook's command, and for no other command it runs.
-const hookEnv = "CLAUDE_PROJECT_DIR"
 
 func main() {
 	log.SetFlags(0)
@@ -117,83 +120,18 @@ func main() {
 	}
 }
 
-// event returns the event that Claude Code wrote to stdin for a hook. By hand, when hooked is false, nothing writes
-// an event, and stdin may stay open. So event reads nothing then, and returns a stop, which checks the repository.
-func event(hooked bool, stdin io.Reader) (input, error) {
-	in := input{Event: "Stop"}
-	if hooked {
-		in = input{}
-		if err := json.NewDecoder(stdin).Decode(&in); err != nil {
-			return input{}, fmt.Errorf("reading the hook's event from standard input: %w", err)
-		}
+// absolute returns path made absolute against dir, with a leading ~ read as the home directory.
+func absolute(dir, path string) string {
+	if rest, ok := strings.CutPrefix(path, "~"); ok {
+		home, _ := os.UserHomeDir()
+		path = home + rest
 	}
 
-	return in, nil
-}
-
-// moduleRoot returns dir, or its nearest parent that holds a go.mod. It returns dir when none does.
-func moduleRoot(dir string) string {
-	for root := dir; ; root = filepath.Dir(root) {
-		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
-			return root
-		}
-
-		if filepath.Dir(root) == root {
-			return dir
-		}
-	}
-}
-
-// run serves the hook event that in names, for the module at project. checks lists the project's own checks. It
-// returns what the agent must fix, or "" when nothing.
-func run(in input, project string, checks []string) (string, error) {
-	switch in.Event {
-	case "PreToolUse":
-		return "", save(in, project)
-	case "PostToolUse", "PostToolUseFailure":
-		return after(in, project, checks)
-	case "Stop":
-		if in.HeldBack {
-			return "", nil
-		}
-
-		return atStop(project, checks)
+	if filepath.IsAbs(path) {
+		return path
 	}
 
-	return "", nil
-}
-
-// save writes the snapshot of each checkout of project's module that the call in reaches.
-func save(in input, project string) error {
-	module, err := modulePath(project)
-	if err != nil {
-		return err
-	}
-
-	snap := snapshot{Heads: map[string]string{}, Sums: map[string]string{}}
-	for _, top := range reach(in) {
-		if m, _ := modulePath(top); m != module {
-			continue
-		}
-
-		head := git(top, "rev-parse", "--verify", "-q", "HEAD")
-		files, err := changed(top, head)
-		if err != nil {
-			return err
-		}
-
-		snap.Heads[top] = head
-		for _, f := range files {
-			snap.Sums[f] = checksum(f)
-		}
-	}
-
-	data, err := json.Marshal(snap)
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(statePath(in.Call), data, 0o600)
+	return filepath.Join(dir, path)
 }
 
 // after reports the problems in each Go file whose checksum the call in changed, then removes the call's snapshot.
@@ -229,15 +167,6 @@ func after(in input, project string, checks []string) (string, error) {
 	return report.String(), nil
 }
 
-// touched returns each Go file in checkout top whose checksum differs from the one in snap.
-func touched(top string, snap snapshot) ([]string, error) {
-	files, err := changed(top, snap.Heads[top])
-	return slices.DeleteFunc(files, func(f string) bool {
-		sum := checksum(f)
-		return sum == "" || sum == snap.Sums[f]
-	}), err
-}
-
 // atStop reports every problem in the Go files of project, and what each of checks lists there.
 func atStop(project string, checks []string) (string, error) {
 	var files []string
@@ -257,6 +186,107 @@ func atStop(project string, checks []string) (string, error) {
 
 	return "Fix these before you end your turn. " +
 		"go tool style . fixes the formatting, the blank lines and the order:\n" + report.String(), nil
+}
+
+// changed returns the absolute path of each Go file in checkout top that is untracked or differs from head.
+// Before the first commit, head is "" and every Go file counts.
+func changed(top, head string) ([]string, error) {
+	untracked := []string{"ls-files", "-z", "-o", "--exclude-standard", "--", "*.go"}
+	differ := []string{"diff", "-z", "--name-only", head, "--", "*.go"}
+	if head == "" {
+		differ = []string{"ls-files", "-z", "--", "*.go"}
+	}
+
+	var files []string
+	for _, args := range [][]string{untracked, differ} {
+		out, err := exec.Command("git", append([]string{"-C", top}, args...)...).Output()
+		if err != nil {
+			return nil, fmt.Errorf("git %s in %s: %w", strings.Join(args, " "), top, err)
+		}
+
+		for name := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+			if name != "" {
+				files = append(files, filepath.Join(top, name))
+			}
+		}
+	}
+
+	slices.Sort(files)
+	return slices.Compact(files), nil
+}
+
+// checksum returns a checksum of the file at path, or "" when it can't be read, as after its deletion.
+func checksum(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+// event returns the event that Claude Code wrote to stdin for a hook. By hand, when hooked is false, nothing writes
+// an event, and stdin may stay open. So event reads nothing then, and returns a stop, which checks the repository.
+func event(hooked bool, stdin io.Reader) (input, error) {
+	in := input{Event: "Stop"}
+	if hooked {
+		in = input{}
+		if err := json.NewDecoder(stdin).Decode(&in); err != nil {
+			return input{}, fmt.Errorf("reading the hook's event from standard input: %w", err)
+		}
+	}
+
+	return in, nil
+}
+
+// existing returns dir, or its nearest parent that exists. A Write call may name a file in a directory it creates.
+func existing(dir string) string {
+	for {
+		if _, err := os.Stat(dir); err == nil || filepath.Dir(dir) == dir {
+			return dir
+		}
+
+		dir = filepath.Dir(dir)
+	}
+}
+
+// git returns what git printed in dir, trimmed, or "" when git failed there.
+func git(dir string, args ...string) string {
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+	if err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(string(out))
+}
+
+// modulePath returns the module path that the go.mod in dir declares.
+func modulePath(dir string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return "", err
+	}
+
+	for line := range strings.Lines(string(data)) {
+		if path, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
+			return strings.Trim(strings.TrimSpace(path), `"`), nil
+		}
+	}
+
+	return "", fmt.Errorf("%s/go.mod declares no module", dir)
+}
+
+// moduleRoot returns dir, or its nearest parent that holds a go.mod. It returns dir when none does.
+func moduleRoot(dir string) string {
+	for root := dir; ; root = filepath.Dir(root) {
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+			return root
+		}
+
+		if filepath.Dir(root) == root {
+			return dir
+		}
+	}
 }
 
 // problems writes a line to report for each problem in files, each named relative to project when it sits there. It
@@ -287,6 +317,46 @@ func problems(report *strings.Builder, project string, files []string, all bool)
 	return nil
 }
 
+// reach returns the root of each git checkout that the call in can change, as the package doc says.
+func reach(in input) []string {
+	dirs := []string{in.Dir}
+	if in.Tool.File != "" {
+		dirs = append(dirs, existing(filepath.Dir(absolute(in.Dir, in.Tool.File))))
+	}
+
+	for _, m := range entered.FindAllStringSubmatch(in.Tool.Command+"\n"+in.Tool.Code, -1) {
+		dirs = append(dirs, absolute(in.Dir, strings.Trim(m[1], `'"`+"`")))
+	}
+
+	var tops []string
+	for _, d := range dirs {
+		if top := git(d, "rev-parse", "--show-toplevel"); top != "" && !slices.Contains(tops, top) {
+			tops = append(tops, top)
+		}
+	}
+
+	return tops
+}
+
+// run serves the hook event that in names, for the module at project. checks lists the project's own checks. It
+// returns what the agent must fix, or "" when nothing.
+func run(in input, project string, checks []string) (string, error) {
+	switch in.Event {
+	case "PreToolUse":
+		return "", save(in, project)
+	case "PostToolUse", "PostToolUseFailure":
+		return after(in, project, checks)
+	case "Stop":
+		if in.HeldBack {
+			return "", nil
+		}
+
+		return atStop(project, checks)
+	}
+
+	return "", nil
+}
+
 // runChecks runs each of checks in dir on paths, and writes to report what a failing check printed. Each path is
 // named relative to dir. It runs nothing when paths is empty.
 func runChecks(report *strings.Builder, dir string, checks, paths []string) error {
@@ -314,121 +384,37 @@ func runChecks(report *strings.Builder, dir string, checks, paths []string) erro
 	return nil
 }
 
-// entered matches a directory that a command enters, with cd or a -C flag such as git's.
-var entered = regexp.MustCompile(`(?:^|[^\w-])(?:cd|-C)\s+([^\s;&|)]+)`)
-
-// reach returns the root of each git checkout that the call in can change, as the package doc says.
-func reach(in input) []string {
-	dirs := []string{in.Dir}
-	if in.Tool.File != "" {
-		dirs = append(dirs, existing(filepath.Dir(absolute(in.Dir, in.Tool.File))))
+// save writes the snapshot of each checkout of project's module that the call in reaches.
+func save(in input, project string) error {
+	module, err := modulePath(project)
+	if err != nil {
+		return err
 	}
 
-	for _, m := range entered.FindAllStringSubmatch(in.Tool.Command+"\n"+in.Tool.Code, -1) {
-		dirs = append(dirs, absolute(in.Dir, strings.Trim(m[1], `'"`+"`")))
-	}
-
-	var tops []string
-	for _, d := range dirs {
-		if top := git(d, "rev-parse", "--show-toplevel"); top != "" && !slices.Contains(tops, top) {
-			tops = append(tops, top)
-		}
-	}
-
-	return tops
-}
-
-// absolute returns path made absolute against dir, with a leading ~ read as the home directory.
-func absolute(dir, path string) string {
-	if rest, ok := strings.CutPrefix(path, "~"); ok {
-		home, _ := os.UserHomeDir()
-		path = home + rest
-	}
-
-	if filepath.IsAbs(path) {
-		return path
-	}
-
-	return filepath.Join(dir, path)
-}
-
-// existing returns dir, or its nearest parent that exists. A Write call may name a file in a directory it creates.
-func existing(dir string) string {
-	for {
-		if _, err := os.Stat(dir); err == nil || filepath.Dir(dir) == dir {
-			return dir
+	snap := snapshot{Heads: map[string]string{}, Sums: map[string]string{}}
+	for _, top := range reach(in) {
+		if m, _ := modulePath(top); m != module {
+			continue
 		}
 
-		dir = filepath.Dir(dir)
-	}
-}
-
-// changed returns the absolute path of each Go file in checkout top that is untracked or differs from head.
-// Before the first commit, head is "" and every Go file counts.
-func changed(top, head string) ([]string, error) {
-	untracked := []string{"ls-files", "-z", "-o", "--exclude-standard", "--", "*.go"}
-	differ := []string{"diff", "-z", "--name-only", head, "--", "*.go"}
-	if head == "" {
-		differ = []string{"ls-files", "-z", "--", "*.go"}
-	}
-
-	var files []string
-	for _, args := range [][]string{untracked, differ} {
-		out, err := exec.Command("git", append([]string{"-C", top}, args...)...).Output()
+		head := git(top, "rev-parse", "--verify", "-q", "HEAD")
+		files, err := changed(top, head)
 		if err != nil {
-			return nil, fmt.Errorf("git %s in %s: %w", strings.Join(args, " "), top, err)
+			return err
 		}
 
-		for name := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-			if name != "" {
-				files = append(files, filepath.Join(top, name))
-			}
-		}
-	}
-
-	slices.Sort(files)
-	return slices.Compact(files), nil
-}
-
-// git returns what git printed in dir, trimmed, or "" when git failed there.
-func git(dir string, args ...string) string {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
-	if err != nil {
-		return ""
-	}
-
-	return strings.TrimSpace(string(out))
-}
-
-// modulePath returns the module path that the go.mod in dir declares.
-func modulePath(dir string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-	if err != nil {
-		return "", err
-	}
-
-	for line := range strings.Lines(string(data)) {
-		if path, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
-			return strings.Trim(strings.TrimSpace(path), `"`), nil
+		snap.Heads[top] = head
+		for _, f := range files {
+			snap.Sums[f] = checksum(f)
 		}
 	}
 
-	return "", fmt.Errorf("%s/go.mod declares no module", dir)
-}
-
-// checksum returns a checksum of the file at path, or "" when it can't be read, as after its deletion.
-func checksum(path string) string {
-	data, err := os.ReadFile(path)
+	data, err := json.Marshal(snap)
 	if err != nil {
-		return ""
+		return err
 	}
 
-	return fmt.Sprintf("%x", sha256.Sum256(data))
-}
-
-// statePath returns the file that keeps the snapshot of the tool call named call.
-func statePath(call string) string {
-	return filepath.Join(os.TempDir(), "agentcheck."+filepath.Base(cmp.Or(call, "none"))+".json")
+	return os.WriteFile(statePath(in.Call), data, 0o600)
 }
 
 // shown returns path relative to dir when it sits under dir, or else path unchanged.
@@ -439,4 +425,18 @@ func shown(dir, path string) string {
 	}
 
 	return rel
+}
+
+// statePath returns the file that keeps the snapshot of the tool call named call.
+func statePath(call string) string {
+	return filepath.Join(os.TempDir(), "agentcheck."+filepath.Base(cmp.Or(call, "none"))+".json")
+}
+
+// touched returns each Go file in checkout top whose checksum differs from the one in snap.
+func touched(top string, snap snapshot) ([]string, error) {
+	files, err := changed(top, snap.Heads[top])
+	return slices.DeleteFunc(files, func(f string) bool {
+		sum := checksum(f)
+		return sum == "" || sum == snap.Sums[f]
+	}), err
 }

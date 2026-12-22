@@ -14,10 +14,6 @@ import (
 // report is a testing.TB that prints each failure, so the Example shows what a test would report.
 type report struct{ testing.TB }
 
-func (report) Helper()           {}
-func (report) Error(args ...any) { fmt.Println(args...) }
-func (report) Fatal(args ...any) { fmt.Println(args...) }
-
 // Example checks a scratch repository whose README names a method that order.go never declares, and links to a
 // missing file. Its package doc states a limit that the code no longer holds.
 func Example() {
@@ -56,3 +52,7 @@ func Example() {
 	// README.md:4: the link to docs/guide.md names no file. Fix the path, or drop the link.
 	// the package doc says "at most 3 lines", which the code no longer holds. Change the doc and its row together.
 }
+
+func (report) Error(args ...any) { fmt.Println(args...) }
+func (report) Fatal(args ...any) { fmt.Println(args...) }
+func (report) Helper()           {}

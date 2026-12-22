@@ -7,17 +7,17 @@ import "strings"
 // Run is the command line each entry holds, before a project's own checks.
 const Run = "go tool agentcheck"
 
-// Entry is one entry of a hook event in .claude/settings.json.
-type Entry struct {
-	Matcher string    `json:"matcher,omitempty"`
-	Hooks   []Command `json:"hooks"`
-}
-
 // Command is what an Entry runs.
 type Command struct {
 	Type          string `json:"type"`
 	Command       string `json:"command"`
 	StatusMessage string `json:"statusMessage,omitempty"`
+}
+
+// Entry is one entry of a hook event in .claude/settings.json.
+type Entry struct {
+	Matcher string    `json:"matcher,omitempty"`
+	Hooks   []Command `json:"hooks"`
 }
 
 // Entries returns the entry that runs go tool agentcheck with checks, for each hook event that agentcheck serves.

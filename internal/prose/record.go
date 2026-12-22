@@ -9,21 +9,24 @@ import (
 	"strings"
 )
 
+// listed matches a line that command prose lists: the reader, the path and line, then the key.
+var listed = regexp.MustCompile(`^(comment|doc|shown)\s+(\S+):(\d+)\s+([0-9a-f]{16})$`)
+
+// noList is the error for a line of a list that command prose did not print. Its verbs are the line's number and text.
+const noList = "line %d of the list is no line that go tool prose prints: %q. Give -record the list that go tool " +
+	"prose printed, and the agent's reply on standard input."
+
+// The lines of the prose agent's reply that Passes reads. A failure starts with the piece's path and line, then
+// fail:, and the line for each file judged names the file, then the counts. Either may start with a list mark, and
+// may hold its path in a code span.
+var (
+	failLine   = regexp.MustCompile("(?m)^[-*\\s`]*([^\\s`:]+):(\\d+)\\S*\\s+fail:")
+	judgedLine = regexp.MustCompile("(?m)^[-*\\s`]*([^\\s`]+)`?\\s+judged (\\d+), passed (\\d+)")
+)
+
 // Record is the set of pieces that passed, by key. It lives in the user's cache directory, as an empty file for each
 // key. So each checkout and session on the machine shares it, and two that record at once never clash.
 type Record struct{ dir string }
-
-// OpenRecord returns the Record under the user's cache directory, such as ~/Library/Caches/practices/prose on macOS.
-func OpenRecord() (Record, error) {
-	cache, err := os.UserCacheDir()
-	return Record{dir: filepath.Join(cache, "practices", "prose")}, err
-}
-
-// Passed reports whether the piece of key passed.
-func (r Record) Passed(key string) bool {
-	_, err := os.Stat(r.path(key))
-	return err == nil
-}
 
 // Pass records that the piece of key passed.
 func (r Record) Pass(key string) error {
@@ -34,15 +37,20 @@ func (r Record) Pass(key string) error {
 	return os.WriteFile(r.path(key), nil, 0o644)
 }
 
+// Passed reports whether the piece of key passed.
+func (r Record) Passed(key string) bool {
+	_, err := os.Stat(r.path(key))
+	return err == nil
+}
+
 // path is the file that records key.
 func (r Record) path(key string) string { return filepath.Join(r.dir, key[:2], key) }
 
-// listed matches a line that command prose lists: the reader, the path and line, then the key.
-var listed = regexp.MustCompile(`^(comment|doc|shown)\s+(\S+):(\d+)\s+([0-9a-f]{16})$`)
-
-// noList is the error for a line of a list that command prose did not print. Its verbs are the line's number and text.
-const noList = "line %d of the list is no line that go tool prose prints: %q. Give -record the list that go tool " +
-	"prose printed, and the agent's reply on standard input."
+// OpenRecord returns the Record under the user's cache directory, such as ~/Library/Caches/practices/prose on macOS.
+func OpenRecord() (Record, error) {
+	cache, err := os.UserCacheDir()
+	return Record{dir: filepath.Join(cache, "practices", "prose")}, err
+}
 
 // ParseListing returns the pieces of a listing that command prose printed. It refuses a line of another form.
 func ParseListing(listing string) ([]Piece, error) {
@@ -59,14 +67,6 @@ func ParseListing(listing string) ([]Piece, error) {
 
 	return pieces, nil
 }
-
-// The lines of the prose agent's reply that Passes reads. A failure starts with the piece's path and line, then
-// fail:, and the line for each file judged names the file, then the counts. Either may start with a list mark, and
-// may hold its path in a code span.
-var (
-	failLine   = regexp.MustCompile("(?m)^[-*\\s`]*([^\\s`:]+):(\\d+)\\S*\\s+fail:")
-	judgedLine = regexp.MustCompile("(?m)^[-*\\s`]*([^\\s`]+)`?\\s+judged (\\d+), passed (\\d+)")
-)
 
 // Passes returns the pieces of listed that reply passes, and those it fails. reply is the prose agent's reply to
 // listed. A piece passes when the reply names its file in a judged line, and fails no line of the piece. A piece's
@@ -113,25 +113,6 @@ func Passes(listed []Piece, reply string) (passed, failed []Piece, unfit []strin
 
 	passed, repeats := unrepeated(passed, failed)
 	return passed, append(failed, repeats...), unfit
-}
-
-// unrepeated splits passed into the pieces whose key no piece of failed holds, and the rest. Two pieces with one
-// text share a key, so a pass of one would cover the other, which the reply failed.
-func unrepeated(passed, failed []Piece) (kept, repeats []Piece) {
-	failedKeys := map[string]bool{}
-	for _, p := range failed {
-		failedKeys[p.Key] = true
-	}
-
-	for _, p := range passed {
-		if failedKeys[p.Key] {
-			repeats = append(repeats, p)
-		} else {
-			kept = append(kept, p)
-		}
-	}
-
-	return kept, repeats
 }
 
 // byFile yields the pieces of listed for each file, in the order that listed first names each file.
@@ -202,4 +183,23 @@ func pieceAt(listed []Piece, path string, line int) (at Piece, ok bool) {
 	}
 
 	return at, ok
+}
+
+// unrepeated splits passed into the pieces whose key no piece of failed holds, and the rest. Two pieces with one
+// text share a key, so a pass of one would cover the other, which the reply failed.
+func unrepeated(passed, failed []Piece) (kept, repeats []Piece) {
+	failedKeys := map[string]bool{}
+	for _, p := range failed {
+		failedKeys[p.Key] = true
+	}
+
+	for _, p := range passed {
+		if failedKeys[p.Key] {
+			repeats = append(repeats, p)
+		} else {
+			kept = append(kept, p)
+		}
+	}
+
+	return kept, repeats
 }

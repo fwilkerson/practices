@@ -12,6 +12,14 @@ import (
 	"unicode/utf8"
 )
 
+// kindNames holds the heading of each kind's column.
+var kindNames = [numKinds]string{
+	"package", "exported", "unexported", "field", "inline", "other", "test", "helper", "example",
+}
+
+// directive matches a comment that Go reads as a directive, such as //go:embed. No doc holds such a comment.
+var directive = regexp.MustCompile(`^//(line |extern |export |[a-z0-9]+:[a-z0-9])`)
+
 // A kind is what a comment line documents. Each kind is a column of the -comments table.
 type kind int
 
@@ -28,13 +36,32 @@ const (
 	numKinds
 )
 
-// kindNames holds the heading of each kind's column.
-var kindNames = [numKinds]string{
-	"package", "exported", "unexported", "field", "inline", "other", "test", "helper", "example",
-}
+// classify returns a func that returns the kind of a comment group of f, the file at path. In a test file, a group is
+// a testDoc or a helper.
+func classify(f *ast.File, path string) func(*ast.CommentGroup) kind {
+	docs, bodies := declDocs(f, strings.HasSuffix(path, "_test.go"))
+	if isTest(path) {
+		return func(g *ast.CommentGroup) kind {
+			if k, ok := docs[g]; ok && k == testDoc {
+				return testDoc
+			}
 
-// directive matches a comment that Go reads as a directive, such as //go:embed. No doc holds such a comment.
-var directive = regexp.MustCompile(`^//(line |extern |export |[a-z0-9]+:[a-z0-9])`)
+			return helper
+		}
+	}
+
+	return func(g *ast.CommentGroup) kind {
+		k, ok := docs[g]
+		switch {
+		case within(bodies, g):
+			return inline
+		case ok:
+			return k
+		}
+
+		return other
+	}
+}
 
 // commentKinds counts the comment lines of the file at path by kind. src is the file's source. The counts add up to
 // the comment lines that the func lines counts in src. commentKinds returns the scanner's error for a src that does
@@ -69,45 +96,6 @@ func commentKinds(path string, src []byte) (byKind [numKinds]int, err error) {
 	byKind[rest] += take(left, 1, len(left)-1)
 
 	return byKind, nil
-}
-
-// take returns how many of the lines first to last are comment lines in left. It clears each one, so that no line
-// counts twice.
-func take(left []int, first, last int) (n int) {
-	for l := first; l <= last; l++ {
-		if left[l] == commentLine {
-			n, left[l] = n+1, 0
-		}
-	}
-
-	return n
-}
-
-// classify returns a func that returns the kind of a comment group of f, the file at path. In a test file, a group is
-// a testDoc or a helper.
-func classify(f *ast.File, path string) func(*ast.CommentGroup) kind {
-	docs, bodies := declDocs(f, strings.HasSuffix(path, "_test.go"))
-	if isTest(path) {
-		return func(g *ast.CommentGroup) kind {
-			if k, ok := docs[g]; ok && k == testDoc {
-				return testDoc
-			}
-
-			return helper
-		}
-	}
-
-	return func(g *ast.CommentGroup) kind {
-		k, ok := docs[g]
-		switch {
-		case within(bodies, g):
-			return inline
-		case ok:
-			return k
-		}
-
-		return other
-	}
 }
 
 // declDocs returns the kind of each doc comment in f, and the body of each func in f. With goTest, the doc of a func
@@ -145,6 +133,30 @@ func declDocs(f *ast.File, goTest bool) (map[*ast.CommentGroup]kind, []*ast.Bloc
 	return docs, bodies
 }
 
+// isTest reports whether path names a test file: a _test.go file, or a file of a directory whose name ends in test.
+// A relative path counts from the working directory, so its directory has a name even when path holds none.
+func isTest(path string) bool {
+	dir := filepath.Dir(path)
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+
+	return strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.Base(dir), "test")
+}
+
+// named returns exportedDoc when one of names is exported, and unexportedDoc when none is. With no name, as for an
+// import, it returns other.
+func named(names ...*ast.Ident) kind {
+	switch {
+	case len(names) == 0:
+		return other
+	case slices.ContainsFunc(names, (*ast.Ident).IsExported):
+		return exportedDoc
+	}
+
+	return unexportedDoc
+}
+
 // specNames returns the name of each type, variable and constant that d declares.
 func specNames(d *ast.GenDecl) (names []*ast.Ident) {
 	for _, s := range d.Specs {
@@ -159,17 +171,16 @@ func specNames(d *ast.GenDecl) (names []*ast.Ident) {
 	return names
 }
 
-// named returns exportedDoc when one of names is exported, and unexportedDoc when none is. With no name, as for an
-// import, it returns other.
-func named(names ...*ast.Ident) kind {
-	switch {
-	case len(names) == 0:
-		return other
-	case slices.ContainsFunc(names, (*ast.Ident).IsExported):
-		return exportedDoc
+// take returns how many of the lines first to last are comment lines in left. It clears each one, so that no line
+// counts twice.
+func take(left []int, first, last int) (n int) {
+	for l := first; l <= last; l++ {
+		if left[l] == commentLine {
+			n, left[l] = n+1, 0
+		}
 	}
 
-	return unexportedDoc
+	return n
 }
 
 // testFunc reports whether d is named as go test names a test, a benchmark, a fuzz test or an example. Such a func
@@ -189,15 +200,4 @@ func testFunc(d *ast.FuncDecl) bool {
 // within reports whether g sits inside one of bodies.
 func within(bodies []*ast.BlockStmt, g *ast.CommentGroup) bool {
 	return slices.ContainsFunc(bodies, func(b *ast.BlockStmt) bool { return b.Lbrace < g.Pos() && g.End() <= b.Rbrace })
-}
-
-// isTest reports whether path names a test file: a _test.go file, or a file of a directory whose name ends in test.
-// A relative path counts from the working directory, so its directory has a name even when path holds none.
-func isTest(path string) bool {
-	dir := filepath.Dir(path)
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	}
-
-	return strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.Base(dir), "test")
 }

@@ -9,6 +9,13 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
+// recorder is a testing.TB that keeps each failure, for a test of what a check reports.
+type recorder struct {
+	testing.TB
+
+	lines []string
+}
+
 // TestBrokenLinks plants one doc in a scratch repository. Each of its links is one that Links allows, but for the
 // two on its last lines.
 func TestBrokenLinks(t *testing.T) {
@@ -49,6 +56,20 @@ func TestBrokenLinksNoDoc(t *testing.T) {
 	capture.Text(t, "a doc that does not exist", strings.ReplaceAll(err.Error(), root, "."))
 }
 
+// TestContext runs Context as a root test does, in the directory that holds the file it limits.
+func TestContext(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "CLAUDE.md", "one two three\n")
+	t.Chdir(root)
+
+	var got recorder
+	Context(&got, map[string]int{"CLAUDE.md": 2})
+
+	if len(got.lines) != 1 || !strings.HasPrefix(got.lines[0], "CLAUDE.md holds 3 words, over 2.") {
+		t.Errorf("Context reported %q, want one problem for CLAUDE.md", got.lines)
+	}
+}
+
 // TestHeavyContext plants three instruction files. One is within its limit, one imports a file, and one is too long.
 func TestHeavyContext(t *testing.T) {
 	root := t.TempDir()
@@ -72,31 +93,10 @@ func TestHeavyContext(t *testing.T) {
 	capture.Text(t, "a file that imports another, and a file over its limit", strings.Join(got, "\n"))
 }
 
-// TestContext runs Context as a root test does, in the directory that holds the file it limits.
-func TestContext(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "CLAUDE.md", "one two three\n")
-	t.Chdir(root)
-
-	var got recorder
-	Context(&got, map[string]int{"CLAUDE.md": 2})
-
-	if len(got.lines) != 1 || !strings.HasPrefix(got.lines[0], "CLAUDE.md holds 3 words, over 2.") {
-		t.Errorf("Context reported %q, want one problem for CLAUDE.md", got.lines)
-	}
-}
-
-// recorder is a testing.TB that keeps each failure, for a test of what a check reports.
-type recorder struct {
-	testing.TB
-
-	lines []string
-}
-
-func (*recorder) Helper() {}
-
 func (r *recorder) Error(args ...any) { r.lines = append(r.lines, fmt.Sprint(args...)) }
 
 func (r *recorder) Fatalf(format string, args ...any) {
 	r.lines = append(r.lines, fmt.Sprintf(format, args...))
 }
+
+func (*recorder) Helper() {}

@@ -32,20 +32,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-// Holds reports whether every condition is true. Go evaluates every condition before the call, so one condition cannot
-// guard another. An index expression still panics when the length check beside it is false.
-func Holds(conditions ...bool) bool {
-	return !slices.Contains(conditions, false)
-}
-
-// Must stops the test if any of errs is not nil, and reports each one.
-func Must(t testing.TB, errs ...error) {
-	t.Helper()
-	if err := errors.Join(errs...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // Diff returns a text that shows how got differs from want, or "" when [reflect.DeepEqual] reports them equal. go-cmp's
 // cmp.Diff writes the text: a line from want starts with -, and a line from got with +. cmp.Diff alone reports two
 // values equal when their type's Equal method does, and time.Time's Equal ignores the location. Diff then returns both
@@ -64,4 +50,18 @@ func Diff[T any](want, got T) string {
 
 	// cmp found no difference, since an Equal method hid it.
 	return fmt.Sprintf("-%+v\n+%+v", want, got)
+}
+
+// Holds reports whether every condition is true. Go evaluates every condition before the call, so one condition cannot
+// guard another. An index expression still panics when the length check beside it is false.
+func Holds(conditions ...bool) bool {
+	return !slices.Contains(conditions, false)
+}
+
+// Must stops the test if any of errs is not nil, and reports each one.
+func Must(t testing.TB, errs ...error) {
+	t.Helper()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
 }

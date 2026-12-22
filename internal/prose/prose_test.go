@@ -13,6 +13,72 @@ import (
 	"github.com/fwilkerson/practices/internal/style"
 )
 
+// TestBehind holds that List refuses an agent file that lacks a part which sets a reader's tests.
+func TestBehind(t *testing.T) {
+	for name, agent := range map[string]string{
+		"an agent with no mark":        strings.Replace(practices.ProseAgent, practices.ProseMark, "", 1),
+		"an agent with no Doc section": strings.Replace(practices.ProseAgent, "\n## Doc\n", "\n## Docs\n", 1),
+	} {
+		if _, err := List(agent, t.TempDir()); err == nil || !strings.Contains(err.Error(), "cmd/adopt") {
+			t.Errorf("%s: List's error is %v, want one that names adopt", name, err)
+		}
+	}
+}
+
+// TestCommentCode holds that a comment's key holds the code that the comment is about, and no other code.
+func TestCommentCode(t *testing.T) {
+	keys := func(src string) map[int]string {
+		tests, err := readerTests(practices.ProseAgent)
+		claim.Must(t, err)
+		pieces, err := goPieces("p.go", []byte(src), tests)
+		claim.Must(t, err)
+		by := map[int]string{}
+		for _, p := range pieces {
+			by[p.Line] = p.Key
+		}
+
+		return by
+	}
+
+	const src = "package p\n\n// A is one.\nfunc A() int { return 1 }\n\n// B is two.\nfunc B() int { return 2 }\n"
+	was, now := keys(src), keys(strings.Replace(src, "return 2", "return 3", 1))
+	if !claim.Holds(was[3] == now[3], was[6] != now[6]) {
+		t.Errorf("after a change to B, A's key changed: %v, and B's: %v; want B's alone", was[3] != now[3],
+			was[6] != now[6])
+	}
+}
+
+// TestKey holds what changes a piece's key, and what keeps it.
+func TestKey(t *testing.T) {
+	const own = "\n## This project\n\nA price is a usual word.\n"
+	read := func(agent string) map[Reader]string {
+		tests, err := readerTests(agent)
+		claim.Must(t, err)
+		return tests
+	}
+
+	tests := read(practices.ProseAgent)
+	other := read(strings.Replace(practices.ProseAgent, "## Doc\n", "## Doc\n\nA new rule.\n", 1))
+	ownRules := read(practices.ProseAgent + own)
+	keyOf := func(tests map[Reader]string, text, code string) string { return key(comment, tests, text, code) }
+	base := keyOf(tests, "Total is the sum.", "func Total() int { return 1 }")
+	for name, tc := range map[string]struct {
+		key  string
+		same bool
+	}{
+		"a change of layout":              {keyOf(tests, "Total  is\nthe sum.", "func Total() int {\n\treturn 1\n}"), true},
+		"a change of another reader's":    {keyOf(other, "Total is the sum.", "func Total() int { return 1 }"), true},
+		"a change of the text":            {keyOf(tests, "Total is a sum.", "func Total() int { return 1 }"), false},
+		"a change of the code":            {keyOf(tests, "Total is the sum.", "func Total() int { return 2 }"), false},
+		"a rule of the project's own":     {keyOf(ownRules, "Total is the sum.", "func Total() int { return 1 }"), false},
+		"the same text as another reader": {key(doc, tests, "Total is the sum.", "func Total() int { return 1 }"), false},
+	} {
+		if same := tc.key == base; same != tc.same {
+			t.Errorf("%s: the key is the same: %v, want %v", name, same, tc.same)
+		}
+	}
+}
+
 // TestList plants a file of each kind, and a file of each kind that List skips, and lists each piece's place.
 func TestList(t *testing.T) {
 	root := t.TempDir()
@@ -81,68 +147,6 @@ over two lines -->
 	}
 }
 
-// TestKey holds what changes a piece's key, and what keeps it.
-func TestKey(t *testing.T) {
-	const own = "\n## This project\n\nA price is a usual word.\n"
-	read := func(agent string) map[Reader]string {
-		tests, err := readerTests(agent)
-		claim.Must(t, err)
-		return tests
-	}
-
-	tests := read(practices.ProseAgent)
-	other := read(strings.Replace(practices.ProseAgent, "## Doc\n", "## Doc\n\nA new rule.\n", 1))
-	ownRules := read(practices.ProseAgent + own)
-	keyOf := func(tests map[Reader]string, text, code string) string { return key(comment, tests, text, code) }
-	base := keyOf(tests, "Total is the sum.", "func Total() int { return 1 }")
-	for name, tc := range map[string]struct {
-		key  string
-		same bool
-	}{
-		"a change of layout":              {keyOf(tests, "Total  is\nthe sum.", "func Total() int {\n\treturn 1\n}"), true},
-		"a change of another reader's":    {keyOf(other, "Total is the sum.", "func Total() int { return 1 }"), true},
-		"a change of the text":            {keyOf(tests, "Total is a sum.", "func Total() int { return 1 }"), false},
-		"a change of the code":            {keyOf(tests, "Total is the sum.", "func Total() int { return 2 }"), false},
-		"a rule of the project's own":     {keyOf(ownRules, "Total is the sum.", "func Total() int { return 1 }"), false},
-		"the same text as another reader": {key(doc, tests, "Total is the sum.", "func Total() int { return 1 }"), false},
-	} {
-		if same := tc.key == base; same != tc.same {
-			t.Errorf("%s: the key is the same: %v, want %v", name, same, tc.same)
-		}
-	}
-}
-
-// TestCommentCode holds that a comment's key holds the code that the comment is about, and no other code.
-func TestCommentCode(t *testing.T) {
-	keys := func(src string) map[int]string {
-		tests, err := readerTests(practices.ProseAgent)
-		claim.Must(t, err)
-		pieces, err := goPieces("p.go", []byte(src), tests)
-		claim.Must(t, err)
-		by := map[int]string{}
-		for _, p := range pieces {
-			by[p.Line] = p.Key
-		}
-
-		return by
-	}
-
-	const src = "package p\n\n// A is one.\nfunc A() int { return 1 }\n\n// B is two.\nfunc B() int { return 2 }\n"
-	was, now := keys(src), keys(strings.Replace(src, "return 2", "return 3", 1))
-	if !claim.Holds(was[3] == now[3], was[6] != now[6]) {
-		t.Errorf("after a change to B, A's key changed: %v, and B's: %v; want B's alone", was[3] != now[3],
-			was[6] != now[6])
-	}
-}
-
-func TestRecord(t *testing.T) {
-	r := Record{dir: t.TempDir()}
-	claim.Must(t, r.Pass("1f3a9c0e5b7d2a64"))
-	if !claim.Holds(r.Passed("1f3a9c0e5b7d2a64"), !r.Passed("9c2e41d07a5f3b18")) {
-		t.Error("the record holds another key than the one that passed")
-	}
-}
-
 // TestPasses holds which pieces a reply passes. The list holds three pieces of README.md and one of shop.go, and
 // each reply fails the line inside README.md's second piece.
 func TestPasses(t *testing.T) {
@@ -192,14 +196,78 @@ func TestPasses(t *testing.T) {
 	}
 }
 
-// TestBehind holds that List refuses an agent file that lacks a part which sets a reader's tests.
-func TestBehind(t *testing.T) {
-	for name, agent := range map[string]string{
-		"an agent with no mark":        strings.Replace(practices.ProseAgent, practices.ProseMark, "", 1),
-		"an agent with no Doc section": strings.Replace(practices.ProseAgent, "\n## Doc\n", "\n## Docs\n", 1),
+func TestRecord(t *testing.T) {
+	r := Record{dir: t.TempDir()}
+	claim.Must(t, r.Pass("1f3a9c0e5b7d2a64"))
+	if !claim.Holds(r.Passed("1f3a9c0e5b7d2a64"), !r.Passed("9c2e41d07a5f3b18")) {
+		t.Error("the record holds another key than the one that passed")
+	}
+}
+
+// TestRepeated holds that a reply which fails one of two pieces with one text passes neither. A pass of the key
+// they share would cover the piece that failed.
+func TestRepeated(t *testing.T) {
+	listed, err := ParseListing("shown  shop.txtar:3  1111111111111111\nshown  shop.txtar:4  2222222222222222\n" +
+		"shown  shop.txtar:7  1111111111111111\n")
+	claim.Must(t, err)
+
+	passed, failed, unfit := Passes(listed, "shop.txtar:3  fail: next\nshop.txtar  judged 3, passed 2\n")
+	var got []string
+	for _, p := range passed {
+		got = append(got, fmt.Sprint("passed line ", p.Line))
+	}
+
+	for _, p := range failed {
+		got = append(got, fmt.Sprint("failed line ", p.Line))
+	}
+
+	want := []string{"passed line 4", "failed line 3", "failed line 7"}
+	if diff := claim.Diff(want, append(got, unfit...)); diff != "" {
+		t.Errorf("Passes differs (-want +got):\n%s", diff)
+	}
+}
+
+func TestStale(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "shop_test.go", "package shop\n\nfunc TestRun(t *testing.T) {}\n")
+	for _, name := range []string{"TestRun", "TestRun/a_case", "TestGone"} {
+		write(t, root, "testdata/shown/"+name+".txtar", "x\n")
+	}
+
+	stale, err := Stale(root)
+	claim.Must(t, err)
+	if want := filepath.Join(root, "testdata/shown/TestGone.txtar"); len(stale) != 1 || stale[0] != want {
+		t.Errorf("Stale = %q, want %q", stale, want)
+	}
+}
+
+// TestText counts the long sentences of a Markdown file and of a capture, by the line each starts on.
+func TestText(t *testing.T) {
+	words := func(n int) string { return strings.Repeat("word ", n) }
+	for name, tc := range map[string]struct {
+		path, src string
+		want      []int
+	}{
+		"a sentence over two lines of a paragraph": {"doc.md", "# Head\n\n" + words(13) + "\n" + words(13) + "end.\n", []int{3}},
+		"a paragraph of two sentences":             {"doc.md", words(13) + "end.\n" + words(13) + "end.\n", nil},
+		"a list item, without its mark":            {"doc.md", "- " + words(24) + "end.\n- " + words(25) + "end.\n", []int{2}},
+		"a code span is one word":                  {"doc.md", words(23) + "`go tool prose -all` end.\n", nil},
+		"a link's target is no word":               {"doc.md", words(22) + "[the guide](guide.md \"a title\") end.\n", nil},
+		"a heading ends a sentence":                {"doc.md", words(13) + "\n# " + words(13) + "\n" + words(13) + "\n", nil},
+		"a code block and a table are no text":     {"doc.md", "```\n" + words(30) + "\n```\n\n| " + words(30) + " |\n", nil},
+		"a line of a capture":                      {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(26) + "\n", []int{3}},
+		"two clauses of a capture's line":          {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "end: " + words(13) + "end; " + words(13) + "\n", nil},
+		"a long clause of a capture's line":        {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + "shop: " + words(26) + "\n", []int{3}},
+		"a colon inside a word of a capture":       {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "at 12:30 " + words(13) + "\n", []int{3}},
+		"two lines of a capture":                   {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "\n" + words(13) + "\n", nil},
 	} {
-		if _, err := List(agent, t.TempDir()); err == nil || !strings.Contains(err.Error(), "cmd/adopt") {
-			t.Errorf("%s: List's error is %v, want one that names adopt", name, err)
+		var got []int
+		for _, p := range style.LongSentences(Text(tc.path, []byte(tc.src)), "long") {
+			got = append(got, p.Line)
+		}
+
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: long sentences start on lines %v, want %v", name, got, tc.want)
 		}
 	}
 }
@@ -266,78 +334,10 @@ func Run(id int, name string) error {
 	}
 }
 
-func TestStale(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "shop_test.go", "package shop\n\nfunc TestRun(t *testing.T) {}\n")
-	for _, name := range []string{"TestRun", "TestRun/a_case", "TestGone"} {
-		write(t, root, "testdata/shown/"+name+".txtar", "x\n")
-	}
-
-	stale, err := Stale(root)
-	claim.Must(t, err)
-	if want := filepath.Join(root, "testdata/shown/TestGone.txtar"); len(stale) != 1 || stale[0] != want {
-		t.Errorf("Stale = %q, want %q", stale, want)
-	}
-}
-
 // write writes body to the file at path under root, and makes the directories above it.
 func write(t *testing.T, root, path, body string) {
 	t.Helper()
 	path = filepath.Join(root, path)
 	claim.Must(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	claim.Must(t, os.WriteFile(path, []byte(body), 0o644))
-}
-
-// TestRepeated holds that a reply which fails one of two pieces with one text passes neither. A pass of the key
-// they share would cover the piece that failed.
-func TestRepeated(t *testing.T) {
-	listed, err := ParseListing("shown  shop.txtar:3  1111111111111111\nshown  shop.txtar:4  2222222222222222\n" +
-		"shown  shop.txtar:7  1111111111111111\n")
-	claim.Must(t, err)
-
-	passed, failed, unfit := Passes(listed, "shop.txtar:3  fail: next\nshop.txtar  judged 3, passed 2\n")
-	var got []string
-	for _, p := range passed {
-		got = append(got, fmt.Sprint("passed line ", p.Line))
-	}
-
-	for _, p := range failed {
-		got = append(got, fmt.Sprint("failed line ", p.Line))
-	}
-
-	want := []string{"passed line 4", "failed line 3", "failed line 7"}
-	if diff := claim.Diff(want, append(got, unfit...)); diff != "" {
-		t.Errorf("Passes differs (-want +got):\n%s", diff)
-	}
-}
-
-// TestText counts the long sentences of a Markdown file and of a capture, by the line each starts on.
-func TestText(t *testing.T) {
-	words := func(n int) string { return strings.Repeat("word ", n) }
-	for name, tc := range map[string]struct {
-		path, src string
-		want      []int
-	}{
-		"a sentence over two lines of a paragraph": {"doc.md", "# Head\n\n" + words(13) + "\n" + words(13) + "end.\n", []int{3}},
-		"a paragraph of two sentences":             {"doc.md", words(13) + "end.\n" + words(13) + "end.\n", nil},
-		"a list item, without its mark":            {"doc.md", "- " + words(24) + "end.\n- " + words(25) + "end.\n", []int{2}},
-		"a code span is one word":                  {"doc.md", words(23) + "`go tool prose -all` end.\n", nil},
-		"a link's target is no word":               {"doc.md", words(22) + "[the guide](guide.md \"a title\") end.\n", nil},
-		"a heading ends a sentence":                {"doc.md", words(13) + "\n# " + words(13) + "\n" + words(13) + "\n", nil},
-		"a code block and a table are no text":     {"doc.md", "```\n" + words(30) + "\n```\n\n| " + words(30) + " |\n", nil},
-		"a line of a capture":                      {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(26) + "\n", []int{3}},
-		"two clauses of a capture's line":          {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "end: " + words(13) + "end; " + words(13) + "\n", nil},
-		"a long clause of a capture's line":        {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + "shop: " + words(26) + "\n", []int{3}},
-		"a colon inside a word of a capture":       {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "at 12:30 " + words(13) + "\n", []int{3}},
-		"two lines of a capture":                   {"testdata/shown/TestShop.txtar", "TestShop shows each state below.\n-- a state --\n" + words(13) + "\n" + words(13) + "\n", nil},
-	} {
-		var got []int
-		for _, p := range style.LongSentences(Text(tc.path, []byte(tc.src)), "long") {
-			got = append(got, p.Line)
-		}
-
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s: long sentences start on lines %v, want %v", name, got, tc.want)
-		}
-	}
 }

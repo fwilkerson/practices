@@ -6,6 +6,36 @@ import (
 	"strings"
 )
 
+// clauseEnd matches the end of a clause within a line of a capture.
+var clauseEnd = regexp.MustCompile(`[:;] `)
+
+// marks matches what plain leaves out of a line of Markdown: a list mark, a quote mark, a link's target and each
+// emphasis mark.
+var marks = regexp.MustCompile(`^\s*([-*+]|\d+[.)]|>)\s+|\]\([^)]*\)|[*_]`)
+
+// codeSpan matches a code span, which plain counts as one word.
+var codeSpan = regexp.MustCompile("`[^`]+`")
+
+// textLine is a line that Text yields. An empty text ends a sentence.
+type textLine struct {
+	line int
+	text string
+}
+
+// Captures returns the path of each capture under root.
+func Captures(root string) ([]string, error) {
+	var captures []string
+	err := walk(root, func(path string) error {
+		if isCapture(path) {
+			captures = append(captures, path)
+		}
+
+		return nil
+	})
+
+	return captures, err
+}
+
 // Text yields each line of text in the Markdown file or the capture at path, which holds src, with the line's number.
 // It yields an empty line between two pieces, so no sentence runs from one piece into the next. A line of a Markdown
 // file comes as plain words. A code span is one word. A list mark, a quote mark, an emphasis mark and a link's target
@@ -26,12 +56,6 @@ func Text(path string, src []byte) iter.Seq2[int, string] {
 	}
 }
 
-// textLine is a line that Text yields. An empty text ends a sentence.
-type textLine struct {
-	line int
-	text string
-}
-
 // captureText returns each clause of each line of a state in src, a capture, with an empty line after it. A clause
 // ends where its line does, or at a colon or a semicolon that a space follows. So each part of a message that chains
 // them, as a Go error does, is counted alone.
@@ -45,9 +69,6 @@ func captureText(src string) []textLine {
 
 	return lines
 }
-
-// clauseEnd matches the end of a clause within a line of a capture.
-var clauseEnd = regexp.MustCompile(`[:;] `)
 
 // markdownText returns each line of a paragraph or a list item in src, a Markdown file, as plain words. An empty
 // line stands for each other line, and comes before the first line of a list item.
@@ -71,28 +92,7 @@ func markdownText(src string) []textLine {
 	return lines
 }
 
-// marks matches what plain leaves out of a line of Markdown: a list mark, a quote mark, a link's target and each
-// emphasis mark.
-var marks = regexp.MustCompile(`^\s*([-*+]|\d+[.)]|>)\s+|\]\([^)]*\)|[*_]`)
-
-// codeSpan matches a code span, which plain counts as one word.
-var codeSpan = regexp.MustCompile("`[^`]+`")
-
 // plain returns line, a line of Markdown, with its marks left out, and each code span as the one word "code".
 func plain(line string) string {
 	return strings.TrimSpace(marks.ReplaceAllString(codeSpan.ReplaceAllString(line, "code"), ""))
-}
-
-// Captures returns the path of each capture under root.
-func Captures(root string) ([]string, error) {
-	var captures []string
-	err := walk(root, func(path string) error {
-		if isCapture(path) {
-			captures = append(captures, path)
-		}
-
-		return nil
-	})
-
-	return captures, err
 }

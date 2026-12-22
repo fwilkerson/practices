@@ -55,34 +55,14 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// Style fails t while go tool style -l finds a problem in the repository's Go files and captures, or in docs. Each of
-// docs is a path or a glob of Markdown files, as [Names] takes them. Its message names the fix.
-func Style(t testing.TB, docs ...string) {
+// score matches the line go tool health prints for a file under 10: the score, two spaces, then the path.
+var score = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
+
+// Dead fails t on a func that no command and no test of the module reaches. deadcode -test lists each one. A func
+// that only another module calls is listed too, until a test or an Example calls it. Its message names the fix.
+func Dead(t testing.TB) {
 	t.Helper()
-	args := []string{"tool", "style", "-l", "."}
-	for _, pattern := range docs {
-		found, _ := filepath.Glob(pattern)
-		if len(found) == 0 {
-			t.Errorf("%s matches no file. Fix the path, or drop it from the test.", pattern)
-		}
-
-		args = append(args, found...)
-	}
-
-	if out, err := exec.Command("go", args...).CombinedOutput(); err != nil {
-		t.Errorf("go %s: %v\n%s\nRun go tool style . to fix the formatting, the blank lines and the order. Fix a "+
-			"wide line or a long sentence by hand.", strings.Join(args, " "), err, out)
-	}
-}
-
-// Modern fails t while go fix would change the code, such as to use min or range over an int. Its message names the
-// fix.
-func Modern(t testing.TB) {
-	t.Helper()
-	out, err := exec.Command("go", "fix", "-diff", "./...").CombinedOutput()
-	if err != nil || len(out) > 0 {
-		t.Errorf("go fix -diff ./...: %v\n%s\nRun go fix ./... to apply the changes.", err, out)
-	}
+	listed(t, "Delete each func, or call it from a test.", "golang.org/x/tools/cmd/deadcode", "-test", "./...")
 }
 
 // Guide fails t while the file at path differs from the guide of the practices module that go.mod names. A project's
@@ -95,22 +75,6 @@ func Guide(t testing.TB, path string) {
 		t.Errorf("%v: run go tool guide > %s", err, path)
 	case string(got) != practices.Guide:
 		t.Errorf("%s differs from the guide: run go tool guide > %s", path, path)
-	}
-}
-
-// ProseAgent fails t while .claude/agents/prose.md does not start with the prose agent of the practices module that
-// go.mod names. A project writes its own rules after that text, and ProseAgent does not check them. Its message names
-// the fix.
-func ProseAgent(t testing.TB) {
-	t.Helper()
-	const path, fix = ".claude/agents/prose.md", "run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
-	got, err := os.ReadFile(path)
-	switch {
-	case err != nil:
-		t.Errorf("%v: %s", err, fix)
-	case !strings.HasPrefix(string(got), practices.ProseAgent):
-		t.Errorf("%s does not start with the practices module's prose agent: %s. That writes over each line above the "+
-			"file's comment line, and keeps the project's own rules below it.", path, fix)
 	}
 }
 
@@ -138,11 +102,14 @@ func Health(t testing.TB, held map[string]string) {
 	}
 }
 
-// Dead fails t on a func that no command and no test of the module reaches. deadcode -test lists each one. A func
-// that only another module calls is listed too, until a test or an Example calls it. Its message names the fix.
-func Dead(t testing.TB) {
+// Modern fails t while go fix would change the code, such as to use min or range over an int. Its message names the
+// fix.
+func Modern(t testing.TB) {
 	t.Helper()
-	listed(t, "Delete each func, or call it from a test.", "golang.org/x/tools/cmd/deadcode", "-test", "./...")
+	out, err := exec.Command("go", "fix", "-diff", "./...").CombinedOutput()
+	if err != nil || len(out) > 0 {
+		t.Errorf("go fix -diff ./...: %v\n%s\nRun go fix ./... to apply the changes.", err, out)
+	}
 }
 
 // Params fails t on a parameter that its func never reads, or that every call gives the same value. It fails too on
@@ -151,6 +118,42 @@ func Dead(t testing.TB) {
 func Params(t testing.TB) {
 	t.Helper()
 	listed(t, "Drop each parameter or result, or use it.", "mvdan.cc/unparam", "./...")
+}
+
+// ProseAgent fails t while .claude/agents/prose.md does not start with the prose agent of the practices module that
+// go.mod names. A project writes its own rules after that text, and ProseAgent does not check them. Its message names
+// the fix.
+func ProseAgent(t testing.TB) {
+	t.Helper()
+	const path, fix = ".claude/agents/prose.md", "run go run -mod=mod github.com/fwilkerson/practices/cmd/adopt"
+	got, err := os.ReadFile(path)
+	switch {
+	case err != nil:
+		t.Errorf("%v: %s", err, fix)
+	case !strings.HasPrefix(string(got), practices.ProseAgent):
+		t.Errorf("%s does not start with the practices module's prose agent: %s. That writes over each line above the "+
+			"file's comment line, and keeps the project's own rules below it.", path, fix)
+	}
+}
+
+// Style fails t while go tool style -l finds a problem in the repository's Go files and captures, or in docs. Each of
+// docs is a path or a glob of Markdown files, as [Names] takes them. Its message names the fix.
+func Style(t testing.TB, docs ...string) {
+	t.Helper()
+	args := []string{"tool", "style", "-l", "."}
+	for _, pattern := range docs {
+		found, _ := filepath.Glob(pattern)
+		if len(found) == 0 {
+			t.Errorf("%s matches no file. Fix the path, or drop it from the test.", pattern)
+		}
+
+		args = append(args, found...)
+	}
+
+	if out, err := exec.Command("go", args...).CombinedOutput(); err != nil {
+		t.Errorf("go %s: %v\n%s\nRun go tool style . to fix the formatting, the blank lines and the order. Fix a "+
+			"wide line or a long sentence by hand.", strings.Join(args, " "), err, out)
+	}
 }
 
 // listed runs the tool at the import path tool with go tool. It fails t when the tool prints a line to its standard
@@ -173,9 +176,6 @@ func listed(t testing.TB, fix, tool string, args ...string) {
 		t.Errorf("go tool %s: %v\n%s", tool, err, &failed)
 	}
 }
-
-// score matches the line go tool health prints for a file under 10: the score, two spaces, then the path.
-var score = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
 
 // scores reads the score of each file under 10 from what go tool health printed.
 func scores(out string) map[string]string {

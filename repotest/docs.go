@@ -13,18 +13,14 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
-// Links fails t for each link in docs whose target is a path that names no file. Each of docs is a path or a glob
-// of Markdown files, as [Names] takes them. Links skips a URL, an anchor within the page and a fenced code block. A
-// path that starts with a slash is read from the repository's root.
-func Links(t testing.TB, docs ...string) {
-	t.Helper()
-	problems, err := brokenLinks(".", docs)
-	claim.Must(t, err)
+// link is a Markdown link's target, up to its closing parenthesis or its title.
+var link = regexp.MustCompile(`\]\(([^)\s]+)`)
 
-	for _, p := range problems {
-		t.Error(p)
-	}
-}
+// imported is an @ that starts a word, as Claude Code writes the import of another file.
+var imported = regexp.MustCompile("(^|\\s)@[~./\\w]")
+
+// codeSpans matches each code span of a line, which Claude Code never reads as an import.
+var codeSpans = regexp.MustCompile("`[^`]*`")
 
 // Context fails t while a file that every Claude Code session loads grows past its limit, or imports another file.
 // limits maps each such file, such as CLAUDE.md, to the most words it may hold. Its code blocks count as words too.
@@ -39,30 +35,17 @@ func Context(t testing.TB, limits map[string]int) {
 	}
 }
 
-// link is a Markdown link's target, up to its closing parenthesis or its title.
-var link = regexp.MustCompile(`\]\(([^)\s]+)`)
+// Links fails t for each link in docs whose target is a path that names no file. Each of docs is a path or a glob
+// of Markdown files, as [Names] takes them. Links skips a URL, an anchor within the page and a fenced code block. A
+// path that starts with a slash is read from the repository's root.
+func Links(t testing.TB, docs ...string) {
+	t.Helper()
+	problems, err := brokenLinks(".", docs)
+	claim.Must(t, err)
 
-// brokenLinks returns a problem for each link, in the docs under root, whose path names no file. A pattern of docs
-// that matches no file is an error, so a misspelled path never passes.
-func brokenLinks(root string, docs []string) ([]string, error) {
-	var problems []string
-	for _, pattern := range docs {
-		found, _ := filepath.Glob(filepath.Join(root, pattern))
-		if len(found) == 0 {
-			return nil, fmt.Errorf("%s matches no file under %s", pattern, root)
-		}
-
-		for _, doc := range found {
-			lines, err := unfenced(doc)
-			if err != nil {
-				return nil, err
-			}
-
-			problems = append(problems, brokenIn(root, doc, lines)...)
-		}
+	for _, p := range problems {
+		t.Error(p)
 	}
-
-	return problems, nil
 }
 
 // brokenIn returns a problem for each link in lines whose target names no file. lines is the prose of the doc at
@@ -93,11 +76,28 @@ func brokenIn(root, path string, lines map[int]string) []string {
 	return problems
 }
 
-// imported is an @ that starts a word, as Claude Code writes the import of another file.
-var imported = regexp.MustCompile("(^|\\s)@[~./\\w]")
+// brokenLinks returns a problem for each link, in the docs under root, whose path names no file. A pattern of docs
+// that matches no file is an error, so a misspelled path never passes.
+func brokenLinks(root string, docs []string) ([]string, error) {
+	var problems []string
+	for _, pattern := range docs {
+		found, _ := filepath.Glob(filepath.Join(root, pattern))
+		if len(found) == 0 {
+			return nil, fmt.Errorf("%s matches no file under %s", pattern, root)
+		}
 
-// codeSpans matches each code span of a line, which Claude Code never reads as an import.
-var codeSpans = regexp.MustCompile("`[^`]*`")
+		for _, doc := range found {
+			lines, err := unfenced(doc)
+			if err != nil {
+				return nil, err
+			}
+
+			problems = append(problems, brokenIn(root, doc, lines)...)
+		}
+	}
+
+	return problems, nil
+}
 
 // heavyContext returns a problem for each file of limits, under root, that imports a file or holds too many words.
 func heavyContext(root string, limits map[string]int) ([]string, error) {

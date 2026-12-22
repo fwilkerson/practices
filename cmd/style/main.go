@@ -125,18 +125,6 @@ func check(root string, list bool) (bool, error) {
 	return wrong, err
 }
 
-// long prints msg for each sentence of more than 25 words in the Markdown file or the capture at path. It reports
-// whether it printed any.
-func long(path, msg string) (bool, error) {
-	src, err := os.ReadFile(path)
-	problems := style.LongSentences(prose.Text(path, src), msg)
-	for _, p := range problems {
-		fmt.Printf("%s:%d: %s\n", path, p.Line, p.Msg)
-	}
-
-	return len(problems) > 0, err
-}
-
 // fix writes the file at path, which holds src, styled. It prints each problem it cannot fix. With list, it prints
 // every problem and writes nothing. It reports whether it printed any.
 func fix(path string, src []byte, list bool) (bool, error) {
@@ -165,4 +153,16 @@ func fix(path string, src []byte, list bool) (bool, error) {
 	}
 
 	return printed, nil
+}
+
+// long prints msg for each sentence of more than 25 words in the Markdown file or the capture at path. It reports
+// whether it printed any.
+func long(path, msg string) (bool, error) {
+	src, err := os.ReadFile(path)
+	problems := style.LongSentences(prose.Text(path, src), msg)
+	for _, p := range problems {
+		fmt.Printf("%s:%d: %s\n", path, p.Line, p.Msg)
+	}
+
+	return len(problems) > 0, err
 }

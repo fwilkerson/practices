@@ -27,29 +27,6 @@ func Facts(t testing.TB, facts map[string]bool) {
 	}
 }
 
-// staleFacts returns a problem for each phrase of facts that maps to false, or that dir's package doc lacks. A
-// phrase may cross a line break of the doc. A directory with no package doc is an error.
-func staleFacts(dir string, facts map[string]bool) ([]string, error) {
-	doc, err := packageDoc(dir)
-	if err != nil {
-		return nil, err
-	}
-
-	var problems []string
-	for _, phrase := range slices.Sorted(maps.Keys(facts)) {
-		switch {
-		case !strings.Contains(doc, strings.Join(strings.Fields(phrase), " ")):
-			problems = append(problems, fmt.Sprintf("the package doc no longer says %q. State it there, or drop "+
-				"its row.", phrase))
-		case !facts[phrase]:
-			problems = append(problems, fmt.Sprintf("the package doc says %q, which the code no longer holds. "+
-				"Change the doc and its row together.", phrase))
-		}
-	}
-
-	return problems, nil
-}
-
 // packageDoc returns the package doc of dir's Go files, test files aside. Each run of space in it is one space.
 func packageDoc(dir string) (string, error) {
 	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
@@ -72,4 +49,27 @@ func packageDoc(dir string) (string, error) {
 	}
 
 	return strings.Join(words, " "), nil
+}
+
+// staleFacts returns a problem for each phrase of facts that maps to false, or that dir's package doc lacks. A
+// phrase may cross a line break of the doc. A directory with no package doc is an error.
+func staleFacts(dir string, facts map[string]bool) ([]string, error) {
+	doc, err := packageDoc(dir)
+	if err != nil {
+		return nil, err
+	}
+
+	var problems []string
+	for _, phrase := range slices.Sorted(maps.Keys(facts)) {
+		switch {
+		case !strings.Contains(doc, strings.Join(strings.Fields(phrase), " ")):
+			problems = append(problems, fmt.Sprintf("the package doc no longer says %q. State it there, or drop "+
+				"its row.", phrase))
+		case !facts[phrase]:
+			problems = append(problems, fmt.Sprintf("the package doc says %q, which the code no longer holds. "+
+				"Change the doc and its row together.", phrase))
+		}
+	}
+
+	return problems, nil
 }
