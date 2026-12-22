@@ -208,10 +208,12 @@ func TestCalls(t *testing.T) {
 	t.Parallel()
 	const imports = "import \"" + module + "/repotest\"\n\n"
 	for name, tc := range map[string]struct {
-		src          string
-		tested, dead bool
+		src            string
+		imported, dead bool
 	}{
-		"a call":               {imports + "func TestDead(t *testing.T) { repotest.Dead(t) }\n", true, true},
+		"a call": {imports + "func TestDead(t *testing.T) { repotest.Dead(t) }\n", true, true},
+		"a renamed import": {"import rt \"" + module + "/repotest\"\n\nfunc TestDead(t *testing.T) { rt.Dead(t) }\n",
+			true, true},
 		"a commented-out call": {imports + "// func TestDead(t *testing.T) { repotest.Dead(t) }\n", true, false},
 		"a call in a string":   {imports + "const s = \"repotest.Dead(t)\"\n", true, false},
 		"a commented-out file": {"/*\n" + imports + "func TestDead(t *testing.T) { repotest.Dead(t) }\n*/\n", false, false},
@@ -220,13 +222,14 @@ func TestCalls(t *testing.T) {
 		write(t, root, "rules_test.go", "package shop\n\n"+tc.src)
 		var out strings.Builder
 		p := project{root: root, out: &out}
-		tested, err := p.tested()
+		imported, err := p.importsRepotest()
 		claim.Must(t, err)
-		claim.Must(t, p.uncalled())
+		claim.Must(t, p.printUncalled())
 
 		dead := !strings.Contains(out.String(), "no root test calls repotest.Dead: ")
-		if !claim.Holds(tested == tc.tested, dead == tc.dead) {
-			t.Errorf("%s: tested = %t, and Dead is called = %t; want %t and %t", name, tested, dead, tc.tested, tc.dead)
+		if !claim.Holds(imported == tc.imported, dead == tc.dead) {
+			t.Errorf("%s: importsRepotest = %t, and Dead is called = %t; want %t and %t", name,
+				imported, dead, tc.imported, tc.dead)
 		}
 	}
 }
@@ -264,7 +267,7 @@ func TestOtherVersion(t *testing.T) {
 	} {
 		root := t.TempDir()
 		write(t, root, "go.mod", mod)
-		if err := (project{root: root, version: "v0.9.0"}).otherVersion(); err != nil {
+		if err := (project{root: root, version: "v0.9.0"}).refuseOtherVersion(); err != nil {
 			t.Errorf("a go.mod that requires %s: %v, want no refusal", name, err)
 		}
 	}
@@ -328,8 +331,8 @@ func TestWorkspace(t *testing.T) {
 		t.Errorf("name = %s, %v; want beta", name, err)
 	}
 
-	if version, err := beta.required(); err != nil || version != "" {
-		t.Errorf("required = %s, %v for a module whose workspace alone requires this one", version, err)
+	if version, err := beta.requiredVersion(); err != nil || version != "" {
+		t.Errorf("requiredVersion = %s, %v for a module whose workspace alone requires this one", version, err)
 	}
 }
 
