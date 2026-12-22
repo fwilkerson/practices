@@ -57,7 +57,8 @@ const (
 var (
 	exampleOutput = regexp.MustCompile(`(?i)^// (unordered )?output:`)
 
-	// proseLine matches a line of a comment, but not a directive such as //go:embed, a list item or indented code.
+	// proseLine matches a line of a comment, but not a directive such as //go:embed. Nor does it match an indented
+	// line, such as code or a list item that gofmt indented.
 	proseLine = regexp.MustCompile(`^// ([^ \t]|$)`)
 )
 
@@ -83,22 +84,27 @@ func Check(path string, src []byte) ([]byte, []Problem, error) {
 	// PositionFor ignores //line directives, which would give a line that is not in src.
 	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
 	lines := strings.SplitAfter(string(src), "\n")
-	spaced, problems := fixBlankLines(f, line, lines)
+	_, problems := fixBlankLines(f, line, lines)
 	problems = append(problems, wideLines(f, line, lines)...)
 	problems = append(problems, LongSentences(commentText(f, line), longInComment)...)
 
-	formatted, err := format.Source([]byte(spaced))
+	formatted, err := format.Source(src)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	if string(formatted) != spaced {
+	if string(formatted) != string(src) {
 		problems = append(problems, Problem{Line: 1, Msg: notGofmt, Fixed: true})
 	}
 
 	isTest := strings.HasSuffix(path, "_test.go")
 	problems = append(problems, orderProblems(f, line, isTest)...)
-	ordered, err := sortDeclarations(formatted, isTest)
+	spaced, err := spaceStatements(formatted)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	ordered, err := sortDeclarations(spaced, isTest)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -335,6 +341,22 @@ func proseOf(c *ast.Comment) string {
 	}
 
 	return strings.TrimPrefix(c.Text, "//")
+}
+
+// spaceStatements takes src as gofmt formats it. In "if ok { f() }", the brace gets a line of its own only then, and a
+// blank line must follow it.
+func spaceStatements(src []byte) ([]byte, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "", src, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+
+	line := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
+	spaced, _ := fixBlankLines(f, line, strings.SplitAfter(string(src), "\n"))
+
+	// gofmt lines up the comments on neighboring lines, and a new blank line can part them.
+	return format.Source([]byte(spaced))
 }
 
 func statements(n ast.Node) []ast.Stmt {

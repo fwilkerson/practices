@@ -1,5 +1,5 @@
 TestCommand shows each state below. go test writes this file again on each run.
--- a file that breaks each rule --
+-- a file that breaks each rule but the order --
 $ go tool style -l .
 order/order.go:1: the file is not formatted as gofmt formats it
 order/order.go:5: the line is wider than 120 columns

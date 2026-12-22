@@ -22,9 +22,9 @@ import (
 // TestOrder runs go tool style on files that are out of order. Package style's own tests hold the order itself.
 func TestOrder(t *testing.T) {
 	const (
-		out   = "package cart\n\nfunc parse() {}\n\nfunc Checkout() {}\n"
-		fixed = "package cart\n\nfunc Checkout() {}\n\nfunc parse() {}\n"
-		alone = "package cart\n\nfunc parse() {}\n\n// Helpers.\n\nfunc Checkout() {}\n"
+		unsorted    = "package cart\n\nfunc parse() {}\n\nfunc Checkout() {}\n"
+		sorted      = "package cart\n\nfunc Checkout() {}\n\nfunc parse() {}\n"
+		loneComment = "package cart\n\nfunc parse() {}\n\n// Helpers.\n\nfunc Checkout() {}\n"
 	)
 	bin := build(t)
 	for _, tc := range []struct {
@@ -33,9 +33,9 @@ func TestOrder(t *testing.T) {
 		src, want string
 		fails     bool
 	}{
-		{"a list of a file out of order", []string{"-l", "."}, out, out, true},
-		{"a fix of a file out of order", []string{"."}, out, fixed, false},
-		{"a comment that stands alone", []string{"."}, alone, alone, true},
+		{"a list of a file out of order", []string{"-l", "."}, unsorted, unsorted, true},
+		{"a fix of a file out of order", []string{"."}, unsorted, sorted, false},
+		{"a comment that stands alone", []string{"."}, loneComment, loneComment, true},
 	} {
 		path := filepath.Join(t.TempDir(), "cart.go")
 		claim.Must(t, os.WriteFile(path, []byte(tc.src), 0o644))

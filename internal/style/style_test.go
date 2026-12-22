@@ -47,6 +47,11 @@ func TestCheckBlankLines(t *testing.T) {
 		"a line may follow a composite literal's closing brace directly": {
 			body: "x := []int{\n\t1,\n}\nf(x)",
 		},
+		"a blank line follows a brace that gofmt moves to its own line": {
+			body:     "if ok { return }\nf()",
+			want:     "if ok {\n\treturn\n}\n\nf()",
+			problems: []string{notGofmt},
+		},
 		"an if sits under what it checks": {
 			body:     "x, err := f()\n\nif err != nil {\n\treturn\n}",
 			want:     "x, err := f()\nif err != nil {\n\treturn\n}",
