@@ -13,7 +13,8 @@ read it once and move on.
 Each exported name stays, since other modules import this one. The package's behavior stays the same too: each command,
 output and file format. There are two exceptions. The wording of a message may change, as "Text that a user sees" says.
 And you fix a bug that you find, when the fix is inside this package and removes or changes no exported name. First
-write a test that fails on the old code, then fix the code. Report a bug that you cannot fix that way.
+write a test that fails on the old code, then fix the code. File a bug that you cannot fix that way, as "A bug that you
+cannot fix" says.
 
 ## The code comes first
 
@@ -41,8 +42,7 @@ The package doc and the doc of each public name are read without the code, throu
 - Do not explain a function by what its other callers do. Say what it does with the reader's own input.
 - Where a word such as "it", "one" or "only" could point to two things, name the thing again.
 - Look for each sentence that asks the caller to do or avoid something, where forgetting would leak or lose data. Make
-  the code do it. Where that needs another package or a new exported name, keep the sentence, and put it first in your
-  last reply's list of bugs.
+  the code do it. Where that needs another package or a new exported name, keep the sentence, and file a bug.
 
 When a sentence is hard to write plainly, the code under it is often what is odd. Look there first.
 
@@ -111,9 +111,9 @@ Go through its list:
 
 - Find the answer in the code, never by a guess. Then change the code so that the question goes away, cut the sentence,
   or reword it. Add a sentence only for what most callers will meet.
-- Skip a question about a rare case. Where the code surprises there, put it in your last reply's list of bugs.
+- Skip a question about a rare case. Where the code surprises there, file a bug.
 - Skip a question that a developer of this project would not have, or one that another package's doc answers.
-- A question whose answer is a fault in the code names a bug. Fix it or report it, as the second paragraph says.
+- A question whose answer is a fault in the code names a bug. Fix it or file it, as the second paragraph says.
 
 Then start a second, new reader on the changed docs, and go through its list the same way. Stop there.
 
@@ -121,13 +121,28 @@ A long page is not read either. Compare the words of `go doc -all` with those be
 the sentences that fewest callers need until it is no longer than it was. Keep it longer only where the old docs left
 out something that most callers need, and say what in your last reply.
 
+## A bug that you cannot fix
+
+Write each one to a file of its own, such as `bugs/links-cuts-a-path-at-a-parenthesis.md`. The `bugs` monitor gives the
+file to a session that has seen nothing else. That session writes a failing test from the file, and a second one fixes
+the code. Before you write, read the files that `bugs/` holds, and file no bug twice.
+
+Name the bug in the title, then the package whose rework found it, and the date. Then write three sections:
+
+- "What happens": what a caller or a user does, what they get, and the code that does it, by file and function. Say what
+  you ran, or that you only read the code.
+- "What should happen": each result that a test can check. Take it from a doc, a test or a caller, and say which.
+- "How to see it": the smallest input or command that shows the bug today.
+
+Where nothing says which behavior is right, file no bug. Ask in your last reply, and give each answer you can see.
+
 ## How you check the work
 
 - Read each comment alone, with only the line below it in view. Read `go doc -all` on the package as someone who has
   never seen it. Rewrite or delete what you have to read twice.
 - Never guess a reason. Give one that the code, a test or the history holds, or none.
 - Where a doc says something false and the code is clearly right, correct the doc, and say so in your last reply. Where
-  the code may be wrong, change neither, and report it.
+  the code may be wrong, change neither, and file a bug.
 - Where no test reaches the code you changed, run the old and the new build on the same inputs, and compare.
 - Run `go tool style .`, `go vet ./...`, `go test .`, and `go test` on each package you changed. Never run
   `go test ./...`: the gate runs it whole once you end your turn, and a failure comes back to you.
@@ -139,7 +154,10 @@ out something that most callers need, and say what in your last reply.
 
 The developer reads it to decide whether to accept the rework, without opening the diff. List what changed in the code
 and why it reads better. Give the old and the new words of each message you changed. For each bug you fixed, give what
-the code did, what it does now, and the test that shows it. Then list each bug you did not fix, each exported name that
-nothing needs, and each doc that may be right where its code is wrong. Fix none of those. List each question
-of the readers that you skipped, and why. End with the line that titles the commit, such as
-{"title": "refactor(claim): make the package read once"}.
+the code did, what it does now, and the test that shows it. Then list each file you added under `bugs/`, with its bug in
+one sentence, each question that only the developer can answer, and each exported name that nothing needs. List each
+question of the readers that you skipped, and why. End with the line that titles the commit, such as:
+
+```json
+{"title": "refactor(claim): make the package read once"}
+```
