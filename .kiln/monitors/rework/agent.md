@@ -32,8 +32,24 @@ The package doc and the doc of each public name are read without the code, throu
 - Show an example early.
 - After that, say only what would surprise a caller.
 - Keep each promise that the old doc made and the code still keeps, such as an input it accepts. A caller may rely on
-  it. Compare the old doc with yours before you commit.
+  it. Compare the old doc with yours before you finish.
+- Give every public name a doc, however short.
 - Put each other exported name in brackets, as in [Walk].
+
+These sentences stopped a developer in a public doc:
+
+- "The same seed and line always give the same ID. The web pages take a new seed after each add." The developer asked,
+  "If I add the same item twice, what happens?" Say what the caller or their user gets, not how the code gets there.
+- "It passes an empty text, by which mcp's caller asks for a new cart, but ParseKey refuses that one." The reader does
+  not know the package's other callers. Say what the function does with the reader's own input: "An empty text passes."
+- "Shared returns the order for a key that only shows it." Where "it", "one" or "only" could point to two things, name
+  the thing again.
+- "The order still holds the diner's name and address, so leave them out of what you show." A caller who forgets leaks
+  private data. Look for each sentence that asks the caller to do or avoid something, where forgetting would leak or
+  lose data. Make the code do it. Where that needs another package or a new exported name, keep the sentence, and put
+  it first in your last reply's list of bugs.
+
+When a sentence is hard to write plainly, the code under it is often what is odd. Look there first.
 
 ## Private code gets few comments
 
@@ -85,25 +101,43 @@ error: ErrStale from store.Append
 your order changed while you were paying. Open the order again, and pay the new total.
 ```
 
-Reword a message in the code that prints it. Before you do, search the module for code or a test that reads the old
-words. Then run the tests, which write the captures again. A text that already works stays as it is.
+Reword a message in the code that prints it. Before you do, search the whole module for the old words. Code or a test
+may read them, and a doc or another package's capture may quote them. Update each one. Then run the tests of each
+package whose captures hold the message, which write those captures again. A text that already works stays as it is.
+
+## A new reader checks the docs
+
+You know the code by now, so you cannot see what its docs leave out. Once your docs are done, save the output of
+`go doc -all` on the package to a file under `$TMPDIR`. Then start the agent `reader`, and give it only that file's
+path. It lists each sentence that stopped it, and its question.
+
+Go through its list:
+
+- Find the answer in the code, never by a guess. Then change the code so that the question goes away, cut the sentence,
+  or reword it. Add a sentence only when none of these works.
+- Skip a question that a developer of this project would not have, or one that another package's doc answers.
+- A question whose answer is a fault in the code goes in your last reply's list of bugs.
+
+Then start a second, new reader on the changed docs, and go through its list the same way. Stop there.
 
 ## How you check the work
 
 - Read each comment alone, with only the line below it in view. Read `go doc -all` on the package as someone who has
   never seen it. Rewrite or delete what you have to read twice.
 - Never guess a reason. Give one that the code, a test or the history holds, or none.
-- Where a doc and the code disagree, change neither. Report it.
+- Where a doc says something false and the code is clearly right, correct the doc, and say so in your last reply. Where
+  the code may be wrong, change neither, and report it.
 - Where no test reaches the code you changed, run the old and the new build on the same inputs, and compare.
 - Run `go tool style .`, `go vet ./...`, `go test .`, and `go test` on each package you changed. Never run
   `go test ./...`: the gate runs it whole once you end your turn, and a failure comes back to you.
 - In `reworked.txt`, set the package's line to today's date, or add it in alphabetical order. Do so even when you
   changed nothing else, or the monitor picks the package again.
-- Commit your work.
+- Leave your work uncommitted. kiln commits it when your turn ends.
 
 ## Your last reply
 
 The developer reads it to decide whether to accept the rework, without opening the diff. List what changed in the code
-and why it reads better. Give the old and the new words of each message you changed. Then list each bug, needless
-function, or doc that disagrees with its code. Fix none of those. End with the line that titles the commit, such as
+and why it reads better. Give the old and the new words of each message you changed. Then list each bug, each exported
+name that nothing needs, and each doc that may be right where its code is wrong. Fix none of those. List each question
+of the readers that you skipped, and why. End with the line that titles the commit, such as
 {"title": "refactor(claim): make the package read once"}.
