@@ -3,6 +3,7 @@ package repotest
 import (
 	"iter"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,8 +15,8 @@ import (
 	"github.com/fwilkerson/practices/internal/prose"
 )
 
-// linkTarget finds docs/guide.md in [the guide](docs/guide.md "a title").
-var linkTarget = regexp.MustCompile(`\]\(([^)\s]+)`)
+// linkTarget finds docs/guide.md in [the guide](docs/guide.md "a title"), and my plan.md in [the plan](<my plan.md>).
+var linkTarget = regexp.MustCompile(`\]\((?:<([^<>]+)>|([^)\s]+))`)
 
 // fileImport finds the @ of "Read @docs/guide.md", and none in dev@example.com.
 var fileImport = regexp.MustCompile("(^|\\s)@[~./\\w]")
@@ -60,8 +61,8 @@ func Links(t testing.TB, docs ...string) {
 	for _, d := range readDocs(t, docs) {
 		for n, line := range unfenced(d.text) {
 			for _, m := range linkTarget.FindAllStringSubmatch(codeSpan.ReplaceAllString(line, ""), -1) {
-				if isBroken(d.path, m[1]) {
-					t.Errorf("%s:%d: the link to %s names no file. Fix the path, or drop the link.", d.path, n, m[1])
+				if target := m[1] + m[2]; isBroken(d.path, target) {
+					t.Errorf("%s:%d: the link to %s names no file. Fix the path, or drop the link.", d.path, n, target)
 				}
 			}
 		}
@@ -76,6 +77,11 @@ func isBroken(docPath, target string) bool {
 	isURL := strings.Contains(path, ":")
 	if path == "" || isURL {
 		return false
+	}
+
+	// A link may write a space as %20. A path with a lone %, as in 100%.md, stands as it is.
+	if plain, err := url.PathUnescape(path); err == nil {
+		path = plain
 	}
 
 	file := filepath.Join(filepath.Dir(docPath), path)

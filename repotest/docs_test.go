@@ -124,3 +124,21 @@ func TestLinkInCode(t *testing.T) {
 		t.Errorf("Links' problems differ (-want +got):\n%s", diff)
 	}
 }
+
+// TestLinkTargets writes one file's path in each way that Markdown can, and a path in each way that names no file.
+func TestLinkTargets(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write(t, ".", "my plan.md", "# Plan\n")
+	write(t, ".", "a#b.md", "# A\n")
+	write(t, ".", "100%.md", "# All\n")
+	write(t, ".", "a.md", "[x](my%20plan.md) [x](<my plan.md>) "+
+		"[x](<my plan.md#a> \"Plan\") [x](a%23b.md) [x](100%.md)\n"+
+		"[x](my%20list.md) [x](<my list.md>)\n")
+	want := []string{
+		"a.md:2: the link to my%20list.md names no file. Fix the path, or drop the link.",
+		"a.md:2: the link to my list.md names no file. Fix the path, or drop the link.",
+	}
+	if diff := claim.Diff(want, failures(func(t testing.TB) { Links(t, "a.md") })); diff != "" {
+		t.Errorf("Links' problems differ (-want +got):\n%s", diff)
+	}
+}
