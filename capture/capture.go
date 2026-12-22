@@ -9,7 +9,7 @@
 //		capture.Text(t, "a refund of an order that does not exist", "$ shop refund 42\n"+string(out))
 //	}
 //
-// When the test passes, Text and Page write the file testdata/shown/TestCheckout.txtar, over any earlier version:
+// When the test passes, [Text] and [Page] write the file testdata/shown/TestCheckout.txtar, over any earlier version:
 //
 //	TestCheckout shows each state below. go test writes this file again on each run.
 //	-- an empty cart --

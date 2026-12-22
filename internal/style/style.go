@@ -1,19 +1,21 @@
-// Package style checks Go source by the rules of go tool style, and fixes the blank lines and the formatting. The doc
-// of cmd/style states the rules.
+// Package style finds style problems that gofmt ignores, such as a line over 120 columns or a comment sentence over 25
+// words. The doc of cmd/style lists every rule. This prints the problems in each file under the working directory:
 //
-//	fixed, problems, err := style.Check("order.go", src)
-//	for _, p := range problems {
-//		if !p.Fixed {
-//			fmt.Printf("order.go:%d: %s\n", p.Line, p.Msg)
+//	err := style.Walk(".", func(path string, src []byte) error {
+//		_, problems, err := style.Check(path, src)
+//		for _, p := range problems {
+//			fmt.Printf("%s:%d: %s\n", path, p.Line, p.Msg)
 //		}
-//	}
 //
-// This prints each problem that is left for a person to fix:
+//		return err
+//	})
+//
+// A line of its output:
 //
 //	order.go:16: the line is wider than 120 columns
 //
-// Check also checks a generated file, where a fix would not last. Call [Generated] first to leave such a file out, or
-// find the files with [Walk], which skips it.
+// [Walk] skips generated files, because the generator would overwrite any fix. If you call [Check] on a file you
+// found another way, use [Generated] to skip those files too.
 package style
 
 import (
@@ -99,7 +101,7 @@ func Generated(src []byte) bool {
 }
 
 // Check returns src with its blank lines and formatting fixed, and every problem it found, including those it fixed.
-// Each Problem's Line counts lines in src, not in the fixed source. Check uses path only to name the file in a parse
+// Each Problem's Line counts lines in src, not in the fixed source. Check only uses path to name the file in a parse
 // error.
 func Check(path string, src []byte) ([]byte, []Problem, error) {
 	fset := token.NewFileSet()
@@ -309,9 +311,9 @@ func proseOf(c *ast.Comment) string {
 
 var sentenceEnd = regexp.MustCompile(`[.?!]["')]*$`)
 
-// LongSentences returns a Problem with the message msg for each sentence of more than 25 words. text yields each line
-// with its number. A sentence may run over several lines, but it always ends at an empty one, so yield an empty line
-// between two paragraphs.
+// LongSentences returns a [Problem] with the message msg for each sentence of more than 25 words. text yields each line
+// with its number. A sentence can continue on the next line, and ends at a ".", "?", "!" or an empty line. Yield an
+// empty line after text with no period, such as a heading, or its words count toward the next sentence.
 func LongSentences(text iter.Seq2[int, string], msg string) []Problem {
 	var problems []Problem
 	start, words := 0, 0
