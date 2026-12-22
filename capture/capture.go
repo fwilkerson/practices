@@ -21,7 +21,10 @@
 //	shop: no order 42. Run shop orders to list them.
 //
 // Check the file in, and each diff shows how the text changed. An id or a time would change the file on every run.
-// In your test, swap each for a fixed value before you call Text or Page.
+// In your test, swap each for a fixed value first:
+//
+//	out = strings.ReplaceAll(out, orderID, "ORDER-ID")
+//	capture.Text(t, "a new order", out)
 package capture
 
 import (
@@ -98,7 +101,8 @@ func writeFile(path string, body []byte) error {
 		return err
 	}
 
-	// Write a temporary file, then move it to path, so a test that reads path never sees half a file.
+	// go test runs packages in parallel, so another package's test may read this file while we write it.
+	// Write a temporary file, then move it to path, and that test sees the old text or the new, never half.
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".capture-*")
 	if err != nil {
 		return err
