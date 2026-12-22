@@ -15,7 +15,7 @@
 //	order.go:16: the line is wider than 120 columns
 //
 // [Walk] skips generated files, because the generator would overwrite any fix. If you find a file another way, skip the
-// file when [Generated] returns true.
+// file when [Generated] returns true, since [Check] fixes a generated file like any other.
 package style
 
 import (
@@ -250,11 +250,13 @@ func Generated(src []byte) bool {
 }
 
 // LongSentences returns a [Problem] with the message msg for each sentence of more than 25 words. For a Markdown file
-// or a capture, pass what prose.Text of internal/prose returns as text. Any other text yields each line but code, with
-// its number.
+// or a capture, Text of package internal/prose makes the text from the file's path and content:
 //
-// A sentence ends at a ".", "?", "!" or an empty line, so it can span lines. Yield an empty line after a heading, or
-// its words count toward the next sentence.
+//	problems := style.LongSentences(prose.Text("README.md", src), style.LongInMarkdown)
+//
+// To check text of another kind, write an iterator that yields each line with its line number. A sentence ends at a
+// ".", "?", "!" or an empty line, so it can span lines. Yield an empty line in place of a heading or a line of code, or
+// the sentences around it count as one.
 func LongSentences(text iter.Seq2[int, string], msg string) []Problem {
 	var problems []Problem
 	start, words := 0, 0
@@ -288,13 +290,15 @@ func LongSentences(text iter.Seq2[int, string], msg string) []Problem {
 }
 
 // Skips reports whether name is testdata, vendor, or starts with . or _. A command that reads Go files skips a file or
-// directory so named, as go test ./... does.
+// directory so named, as go test ./... does. name is the last part of a path, such as order.go. Skips(".") is true, so
+// do not ask it about the directory a walk starts from.
 func Skips(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor"
 }
 
-// Walk calls visit for each Go file under root, except generated files. It skips each file and directory under root
-// whose name [Skips] reports. Walk stops at the first error that visit returns, and returns that error.
+// Walk calls visit for each Go file under root, except generated files. Each path starts with root. Walk skips each
+// file and directory under root whose name [Skips] reports. Walk stops at the first error that visit returns, and
+// returns that error.
 func Walk(root string, visit func(path string, src []byte) error) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		switch {
