@@ -71,15 +71,37 @@ func declarations(f *ast.File) []string {
 		case *ast.FuncDecl:
 			names = append(names, d.Name.Name)
 			if d.Recv != nil {
-				// The receiver in "func (s *Set[T]) Add()" gives "Set".
-				recv := strings.TrimPrefix(types.ExprString(d.Recv.List[0].Type), "*")
-				recv, _, _ = strings.Cut(recv, "[")
-				names = append(names, recv+"."+d.Name.Name)
+				names = append(names, typeName(d.Recv.List[0].Type)+"."+d.Name.Name)
 			}
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
 				names = append(names, specNames(spec)...)
 			}
+		}
+	}
+
+	return names
+}
+
+// memberNames lists the fields of a struct type, or the methods of an interface type.
+func memberNames(typ ast.Expr) []string {
+	var names []string
+	var members ast.FieldList
+	switch typ := typ.(type) {
+	case *ast.StructType:
+		members = *typ.Fields
+		for _, field := range members.List {
+			if isEmbedded := field.Names == nil; isEmbedded {
+				names = append(names, typeName(field.Type))
+			}
+		}
+	case *ast.InterfaceType:
+		members = *typ.Methods
+	}
+
+	for _, field := range members.List {
+		for _, n := range field.Names {
+			names = append(names, n.Name)
 		}
 	}
 
@@ -128,20 +150,16 @@ func specNames(spec ast.Spec) []string {
 		}
 	case *ast.TypeSpec:
 		names = append(names, s.Name.Name)
-		var members ast.FieldList
-		switch typ := s.Type.(type) {
-		case *ast.StructType:
-			members = *typ.Fields
-		case *ast.InterfaceType:
-			members = *typ.Methods
-		}
-
-		for _, field := range members.List {
-			for _, n := range field.Names {
-				names = append(names, n.Name, s.Name.Name+"."+n.Name)
-			}
+		for _, member := range memberNames(s.Type) {
+			names = append(names, member, s.Name.Name+"."+member)
 		}
 	}
 
 	return names
+}
+
+// typeName is the name alone of a receiver's or an embedded field's type, such as Set for *order.Set[T].
+func typeName(typ ast.Expr) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(types.ExprString(typ), "*"), "[")
+	return name[strings.LastIndex(name, ".")+1:]
 }

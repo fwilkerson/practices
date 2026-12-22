@@ -8,6 +8,22 @@ import (
 	"github.com/fwilkerson/practices/claim"
 )
 
+// TestNamesEmbedded names a struct's embedded fields, each by its type's name. An embedded interface is no field.
+func TestNamesEmbedded(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "server.go", "package shop\n\n"+
+		"type Server struct {\n\t*Store\n\thttp.Handler\n\t*sync.Pool[a.B]\n}\n\n"+
+		"type Store interface{ io.Closer }\n")
+	write(t, root, "README.md", "`Server.Store`, `shop.Server.Handler` and `Server.Pool`, but no `Store.Closer`.\n")
+
+	t.Chdir(root)
+	got := failures(func(t testing.TB) { Names(t, "README.md") })
+	want := []string{"README.md:1: `Store.Closer` names nothing in this repository. Fix it, or write it in words."}
+	if diff := claim.Diff(want, got); diff != "" {
+		t.Errorf("Names' problems differ (-want +got):\n%s", diff)
+	}
+}
+
 // TestNamesSkipsDirs plants a type in each directory that go test ./... skips, and a file there that is not Go.
 func TestNamesSkipsDirs(t *testing.T) {
 	root := t.TempDir()
