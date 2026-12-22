@@ -60,6 +60,17 @@ func TestFailOnOutput(t *testing.T) {
 	}
 }
 
+// TestHealthRise holds that Health asks to raise a held score where the file now scores higher.
+func TestHealthRise(t *testing.T) {
+	fakeGo(t, "echo ' 9  order.go'; exit 1")
+	got := strings.Join(failures(func(t testing.TB) { Health(t, map[string]string{"order.go": "8"}) }), "\n")
+	if !claim.Holds(!strings.Contains(got, "Never raise"), strings.Contains(got, "score rose, raise it in held")) {
+		t.Errorf("Health reported %q, want it to ask for a higher held score", got)
+	}
+
+	capture.Text(t, "a held file that scores higher than before", got)
+}
+
 // TestModernStderr holds that what go fix prints to standard error is no finding, and is shown when go fix fails.
 func TestModernStderr(t *testing.T) {
 	for script, want := range map[string]string{

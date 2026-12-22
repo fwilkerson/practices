@@ -21,7 +21,7 @@ go tool health's scores differ (-held +got):
 order.go:11: Total takes 5 parameters, over 4
  9  order.go
 
-The code changed, so fix the code, or bring the rule to the repository's owner. Never raise a held score by hand.
+Where a score fell, fix the code, or bring the rule to the repository's owner, and never lower it in held. Where a score rose, raise it in held, or drop the row of a file that is not listed here.
 -- go tool health cannot run --
 go tool health .: exit status 2
 go: no such tool health

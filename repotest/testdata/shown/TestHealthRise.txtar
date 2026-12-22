@@ -1,0 +1,11 @@
+TestHealthRise shows each state below. go test writes this file again on each run.
+-- a held file that scores higher than before --
+go tool health's scores differ (-held +got):
+  map[string]string{
+- 	"order.go": "8",
++ 	"order.go": "9",
+  }
+
+ 9  order.go
+
+Where a score fell, fix the code, or bring the rule to the repository's owner, and never lower it in held. Where a score rose, raise it in held, or drop the row of a file that is not listed here.

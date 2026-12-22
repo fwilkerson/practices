@@ -94,8 +94,9 @@ func Health(t testing.TB, held map[string]string) {
 	}
 
 	if !maps.Equal(held, got) {
-		t.Errorf("go tool health's scores differ (-held +got):\n%s\n%s\nThe code changed, so fix the code, or bring "+
-			"the rule to the repository's owner. Never raise a held score by hand.", claim.Diff(held, got), out)
+		t.Errorf("go tool health's scores differ (-held +got):\n%s\n%s\nWhere a score fell, fix the code, "+
+			"or bring the rule to the repository's owner, and never lower it in held. Where a score rose, raise it in "+
+			"held, or drop the row of a file that is not listed here.", claim.Diff(held, got), out)
 	}
 }
 
