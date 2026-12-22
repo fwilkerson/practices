@@ -47,6 +47,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -371,6 +372,10 @@ func (p project) packageName() (string, error) {
 		return strings.TrimSpace(string(name)), nil
 	}
 
+	if name := p.unbuiltName(); name != "" {
+		return name, nil
+	}
+
 	name, err := p.name()
 	name = notName.ReplaceAllString(strings.ToLower(name), "")
 	if name == "" || name[0] <= '9' {
@@ -557,6 +562,20 @@ func (p project) tidy() error {
 
 	_, err := p.goRun("mod", "vendor")
 	return err
+}
+
+// unbuiltName is the package of the root's files that this system does not build, such as a lone main_linux.go on a
+// Mac. It is "" where the root holds no Go file.
+func (p project) unbuiltName() string {
+	every := build.Default
+	every.UseAllFiles = true
+	pkg, err := every.ImportDir(p.root, 0)
+	// A file of package main beside another package's is a script that go build ignores, such as gen.go.
+	if two, ok := errors.AsType[*build.MultiplePackageError](err); ok && pkg.Name == "main" {
+		return two.Packages[1]
+	}
+
+	return pkg.Name
 }
 
 // uncalled prints the name of each check in testSource and archSource that no root test calls. The doc of repotest

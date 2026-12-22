@@ -273,6 +273,31 @@ func TestPackageName(t *testing.T) {
 	}
 }
 
+// TestPackageNameUnbuilt names the root test's package where this system builds none of the root's files.
+func TestPackageNameUnbuilt(t *testing.T) {
+	t.Parallel()
+	const script = "//go:build ignore\n\npackage main\n"
+	for want, files := range map[string]map[string]string{
+		"main":  {"main_plan9.go": "package main\n"},
+		"store": {"gen.go": script, "store_plan9.go": "package store\n"},
+		"till":  {"till_plan9.go": "package till\n", "zgen.go": script},
+		"cart":  {"cart_plan9_test.go": "package cart_test\n"},
+	} {
+		root := t.TempDir()
+		write(t, root, "go.mod", "module example.com/shop\n")
+		for name, body := range files {
+			write(t, root, name, body)
+		}
+
+		got, err := project{root: root}.packageName()
+		claim.Must(t, err)
+
+		if got != want {
+			t.Errorf("packageName = %s, want %s", got, want)
+		}
+	}
+}
+
 // TestWorkspace reads a module of a go.work workspace whose other module requires this one.
 func TestWorkspace(t *testing.T) {
 	t.Parallel()
