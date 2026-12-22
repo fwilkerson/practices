@@ -8,147 +8,124 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
-// kindNames holds the heading of each kind's column.
+// kindNames holds the headings of the -comments table.
 var kindNames = [numKinds]string{
-	"package", "exported", "unexported", "field", "inline", "other", "test", "helper", "example",
+	packageDoc:    "package",
+	exportedDoc:   "exported",
+	unexportedDoc: "unexported",
+	fieldDoc:      "field",
+	inline:        "inline",
+	other:         "other",
+	testDoc:       "test",
+	helper:        "helper",
+	example:       "example",
 }
 
 // directive matches a comment that Go reads as a directive, such as //go:embed. No doc holds such a comment.
 var directive = regexp.MustCompile(`^//(line |extern |export |[a-z0-9]+:[a-z0-9])`)
 
-// A kind is what a comment line documents. Each kind is a column of the -comments table.
-type kind int
+// testName matches TestTotal, Test_total and Test, but not Testify, which go test does not run.
+var testName = regexp.MustCompile(`^(Test|Benchmark|Fuzz|Example)(\P{Ll}|$)`)
+
+// A commentKind is what a comment documents. Each is a column of the -comments table.
+type commentKind int
 
 const (
-	packageDoc kind = iota
-	exportedDoc
-	unexportedDoc
-	fieldDoc
-	inline
-	other
-	testDoc
-	helper
-	example
+	packageDoc    commentKind = iota // // Package order takes orders.
+	exportedDoc                      // // Total is the sum of o's items.
+	unexportedDoc                    // // total skips the items that are out of stock.
+	fieldDoc                         // // Paid is true once the bank confirms.
+	inline                           // // The bank may confirm twice.
+	other                            // //go:embed logo.png
+	testDoc                          // // TestTotal checks an order with a discount.
+	helper                           // // newOrder returns a paid order.
+	example                          // // Output: 7
 	numKinds
 )
 
-// classify returns a func that returns the kind of a comment group of f, the file at path. In a test file, a group is
-// a testDoc or a helper.
-func classify(f *ast.File, path string) func(*ast.CommentGroup) kind {
-	docs, bodies := declDocs(f, strings.HasSuffix(path, "_test.go"))
-	if isTest(path) {
-		return func(g *ast.CommentGroup) kind {
-			if k, ok := docs[g]; ok && k == testDoc {
-				return testDoc
-			}
-
-			return helper
-		}
-	}
-
-	return func(g *ast.CommentGroup) kind {
-		k, ok := docs[g]
-		switch {
-		case within(bodies, g):
-			return inline
-		case ok:
-			return k
-		}
-
-		return other
-	}
-}
-
-// commentKinds counts the comment lines of the file at path by kind. src is the file's source. The counts add up to
-// the comment lines that the func lines counts in src. commentKinds returns the scanner's error for a src that does
-// not scan.
-func commentKinds(path string, src []byte) (byKind [numKinds]int, err error) {
-	left, err := lineKinds(src)
-	if err != nil {
-		return byKind, err
-	}
-
-	// ParseFile's error is dropped. Where src does not parse, f may lack comments, and the last take counts their
-	// lines.
-	rest, fset := map[bool]kind{false: other, true: helper}[isTest(path)], token.NewFileSet()
-	f, _ := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
-	if f != nil {
-		kindOf := classify(f, path)
-		for _, g := range f.Comments {
-			for _, c := range g.List {
-				k := kindOf(g)
-				if directive.MatchString(c.Text) {
-					k = rest
-				}
-
-				// A comment ends at its last line break, as in lineKinds. c.End is short of it in a file with CRLF
-				// line ends.
-				first := fset.PositionFor(c.Pos(), false).Line
-				byKind[k] += take(left, first, first+strings.Count(c.Text, "\n"))
-			}
-		}
-	}
-
-	byKind[rest] += take(left, 1, len(left)-1)
-
-	return byKind, nil
-}
-
-// declDocs returns the kind of each doc comment in f, and the body of each func in f. With goTest, the doc of a func
-// that testFunc reports is a testDoc. The caller sets goTest for a _test.go file, since go test reads no other file.
-func declDocs(f *ast.File, goTest bool) (map[*ast.CommentGroup]kind, []*ast.BlockStmt) {
-	docs, bodies := map[*ast.CommentGroup]kind{f.Doc: packageDoc}, []*ast.BlockStmt{}
-	ast.Inspect(f, func(n ast.Node) bool {
+// codeComments returns the kind of each doc in f, and of each comment in the body of a func.
+func codeComments(f *ast.File) map[*ast.CommentGroup]commentKind {
+	kinds := map[*ast.CommentGroup]commentKind{f.Doc: packageDoc}
+	var bodies []*ast.BlockStmt
+	for n := range ast.Preorder(f) {
 		switch n := n.(type) {
 		case *ast.FuncDecl:
-			docs[n.Doc] = named(n.Name)
-			if goTest && testFunc(n) {
-				docs[n.Doc] = testDoc
-			}
-
+			kinds[n.Doc] = docKind(n.Name)
 			if n.Body != nil {
 				bodies = append(bodies, n.Body)
 			}
 		case *ast.FuncLit:
 			bodies = append(bodies, n.Body)
 		case *ast.GenDecl:
-			docs[n.Doc] = named(specNames(n)...)
+			kinds[n.Doc] = docKind(specNames(n)...)
 		case *ast.TypeSpec:
-			docs[n.Doc] = named(n.Name)
+			kinds[n.Doc] = docKind(n.Name)
 		case *ast.ValueSpec:
-			docs[n.Doc] = named(n.Names...)
+			kinds[n.Doc] = docKind(n.Names...)
 		case *ast.Field:
-			docs[n.Doc] = fieldDoc
+			kinds[n.Doc] = fieldDoc
 		}
-
-		return true
-	})
-
-	delete(docs, nil)
-
-	return docs, bodies
-}
-
-// isTest reports whether path names a test file: a _test.go file, or a file of a directory whose name ends in test.
-// A relative path counts from the working directory, so its directory has a name even when path holds none.
-func isTest(path string) bool {
-	dir := filepath.Dir(path)
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
 	}
 
-	return strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.Base(dir), "test")
+	// This comes last, because the doc of a type or a variable inside a func is inline too.
+	for _, body := range bodies {
+		for _, g := range f.Comments {
+			if body.Lbrace < g.Pos() && g.End() <= body.Rbrace {
+				kinds[g] = inline
+			}
+		}
+	}
+
+	return kinds
 }
 
-// named returns exportedDoc when one of names is exported, and unexportedDoc when none is. With no name, as for an
-// import, it returns other.
-func named(names ...*ast.Ident) kind {
+// commentKinds counts the comment lines of the file at path by kind. lines holds the kind of each line of src.
+func commentKinds(path string, src []byte, lines []lineKind) (byKind [numKinds]int) {
+	fset := token.NewFileSet()
+	// A syntax error can leave comments out of f. Their lines still count, as rest.
+	f, _ := parser.ParseFile(fset, path, src, parser.ParseComments|parser.SkipObjectResolution)
+
+	rest := helper
+	var kinds map[*ast.CommentGroup]commentKind
 	switch {
-	case len(names) == 0:
+	case strings.HasSuffix(path, "_test.go"):
+		kinds = testDocs(f)
+	case !isTest(path):
+		rest, kinds = other, codeComments(f)
+	}
+
+	kindOfLine := slices.Repeat([]commentKind{rest}, len(lines))
+	// In "/* a */ //nolint:b", the first comment gives the line its kind. Going backward writes that kind last.
+	for _, g := range slices.Backward(f.Comments) {
+		for _, c := range slices.Backward(g.List) {
+			kind, ok := kinds[g]
+			if !ok || directive.MatchString(c.Text) {
+				kind = rest
+			}
+
+			// In a file with CRLF line ends, c.End can fall on a line before the comment's last.
+			first := fset.PositionFor(c.Pos(), false).Line
+			for l := first; l <= first+strings.Count(c.Text, "\n"); l++ {
+				kindOfLine[l] = kind
+			}
+		}
+	}
+
+	for l, line := range lines {
+		if line == commentLine {
+			byKind[kindOfLine[l]]++
+		}
+	}
+
+	return byKind
+}
+
+// docKind returns the kind of the doc of a declaration of names.
+func docKind(names ...*ast.Ident) commentKind {
+	switch {
+	case len(names) == 0: // import "fmt"
 		return other
 	case slices.ContainsFunc(names, (*ast.Ident).IsExported):
 		return exportedDoc
@@ -157,7 +134,16 @@ func named(names ...*ast.Ident) kind {
 	return unexportedDoc
 }
 
-// specNames returns the name of each type, variable and constant that d declares.
+// isTest reports whether path is a _test.go file, or is in a directory such as repotest.
+func isTest(path string) bool {
+	// When size runs inside repotest, the path "style.go" does not name that directory.
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+
+	return strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.Dir(path), "test")
+}
+
 func specNames(d *ast.GenDecl) (names []*ast.Ident) {
 	for _, s := range d.Specs {
 		switch s := s.(type) {
@@ -171,33 +157,19 @@ func specNames(d *ast.GenDecl) (names []*ast.Ident) {
 	return names
 }
 
-// take returns how many of the lines first to last are comment lines in left. It clears each one, so that no line
-// counts twice.
-func take(left []int, first, last int) (n int) {
-	for l := first; l <= last; l++ {
-		if left[l] == commentLine {
-			n, left[l] = n+1, 0
+// testDocs returns testDoc for the doc of each func in f that go test runs.
+func testDocs(f *ast.File) map[*ast.CommentGroup]commentKind {
+	kinds := map[*ast.CommentGroup]commentKind{}
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil { // go test runs no method.
+			continue
+		}
+
+		if testName.MatchString(fn.Name.Name) {
+			kinds[fn.Doc] = testDoc
 		}
 	}
 
-	return n
-}
-
-// testFunc reports whether d is named as go test names a test, a benchmark, a fuzz test or an example. Such a func
-// has no receiver. Its name is Test, Benchmark, Fuzz or Example, and a lowercase letter never follows that word.
-func testFunc(d *ast.FuncDecl) bool {
-	for _, word := range []string{"Test", "Benchmark", "Fuzz", "Example"} {
-		rest, ok := strings.CutPrefix(d.Name.Name, word)
-		first, _ := utf8.DecodeRuneInString(rest)
-		if ok && !unicode.IsLower(first) {
-			return d.Recv == nil
-		}
-	}
-
-	return false
-}
-
-// within reports whether g sits inside one of bodies.
-func within(bodies []*ast.BlockStmt, g *ast.CommentGroup) bool {
-	return slices.ContainsFunc(bodies, func(b *ast.BlockStmt) bool { return b.Lbrace < g.Pos() && g.End() <= b.Rbrace })
+	return kinds
 }
