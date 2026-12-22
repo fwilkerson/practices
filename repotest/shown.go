@@ -34,6 +34,10 @@ func Shown(t testing.TB, held map[string]int) {
 	}
 
 	got := map[string]int{}
+	for path := range held {
+		got[path] = 0
+	}
+
 	for _, l := range unshown {
 		got[l.Path]++
 	}

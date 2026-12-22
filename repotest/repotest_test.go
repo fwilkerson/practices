@@ -100,6 +100,15 @@ func TestShownReports(t *testing.T) {
 	capture.Text(t, "a stale capture, and a message no capture holds", strings.Join(got, "\n"))
 }
 
+// TestShownZero holds that a held count of 0 passes, since the file then has no message that a capture lacks.
+func TestShownZero(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write(t, ".", "shop.go", "package shop\n")
+	if got := failures(func(t testing.TB) { Shown(t, map[string]int{"shop.go": 0}) }); len(got) > 0 {
+		t.Errorf("Shown reported %q, want nothing", got)
+	}
+}
+
 // TestToolChecks runs each check that runs the go command, with a stand-in for it that prints what the tool would.
 func TestToolChecks(t *testing.T) {
 	held := func(t testing.TB) { Health(t, nil) }
