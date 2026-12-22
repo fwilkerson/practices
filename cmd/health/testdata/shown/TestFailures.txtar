@@ -1,8 +1,8 @@
 TestFailures shows each state below. go test writes this file again on each run.
 -- a file that fails each rule --
 p.go:3: f has a cognitive complexity of 21, over 15
-p.go:17: g holds 83 lines of code, over 80
-p.go:101: h has a condition with 2 of && and ||
-p.go:105: i takes 5 parameters, over 4
-p.go:119: k repeats the body of j in p.go
-p.go:131: l only hands its parameters on to j
+p.go:17: long holds 83 lines of code, over 80
+p.go:101: cond has a condition with 2 of && and ||
+p.go:105: params takes 5 parameters, over 4
+p.go:117: g repeats the body of f in p.go
+p.go:127: pass only hands its parameters on to f

@@ -1,32 +1,43 @@
-// Command health scores each Go file under a directory from 10 to 1, by six rules a tool can count:
+// Command health finds the functions that are hard to read under a directory, and scores each Go file from 10 to 1:
 //
 //	$ go tool health .
 //	order/order.go:11: Total takes 5 parameters, over 4
 //	order/order.go:16: Total has a condition with 2 of && and ||
 //	 8  order/order.go
 //
-// It prints each failure, then the score of each file under 10. It exits 1 when a file scores under 10.
+// It reads the working directory if you name none. It exits 1 if a file scores under 10, and lists no file that
+// scores 10. A file starts at 10 and loses points for each function that has:
 //
-//	rule          a function fails it when
-//	complexity    its cognitive complexity is over 15
-//	length        it holds over 80 lines of code
-//	condition     one condition of an if, a for or a case holds two or more of && and ||
-//	arguments     it takes more than 4 parameters
-//	duplicate     its body of 10 lines or more repeats another's, but for the names and literals
-//	pass-through  it only hands its parameters on to a function of its package, or a method of its receiver
+//	              1 point                                            2 points
+//	complexity    a cognitive complexity over 15                     32 or more
+//	length        over 80 lines of code                              162 or more
+//	condition     2 of && and || in one condition of an if,          4 or more
+//	              a for or a case
+//	parameters    over 4 parameters                                  10 or more
+//	duplicate     a body of 10 lines or more that repeats another's,
+//	              but for the names and literals
+//	pass-through  a body that only hands the parameters on to a
+//	              function of the package or a method of the receiver
 //
-// A file starts at 10 and loses a point for each failure, down to 1. A count of at least twice the least that fails
-// loses two, such as 10 parameters. A duplicate or a pass-through costs one point.
+// Cognitive complexity is SonarSource's measure. Each break in the flow costs 1, plus 1 for each level it is nested.
+// An else costs 1 at any level. So does a jump to a label, and a chain of one operator, such as a && b && c:
 //
-// The command reads the directory it is given, or the working directory. It scores test files too. It skips the
-// directories that ./... skips: testdata, vendor, and each name that starts with . or _. It skips a generated file,
-// which no person edits. A line above the package clause of such a file matches the pattern at
-// https://go.dev/s/generatedcode. A duplicate is reported at the later body, with files read in the order of their
-// paths. A line of code holds more than a comment.
+//	for _, o := range orders { // 1
+//		if o.Paid && !o.Sent { // 2, and 1 for the &&
+//			ship(o)
+//		} else { // 1
+//			skip(o)
+//		}
+//	}
 //
-// Cognitive complexity is SonarSource's measure: each break in the flow costs 1, plus 1 for each level it is nested.
-// A reader takes a switch one case at a time. So a switch costs 1 plus its costliest case, where SonarSource adds up
-// every case. Of a switch's lines, only its longest case counts.
+// SonarSource adds up every case of a switch. This command counts only the costliest case, because a reader takes a
+// switch one case at a time. For the same reason, only a switch's longest case counts toward the length of a function.
+//
+// A blank line is not a line of code, and neither is a line that holds only a // comment. A body can repeat one from
+// any other file under the directory, and only the later of the two loses a point.
+//
+// The command scores test files too. It skips generated files, which no person edits, and the directories that ./...
+// skips, such as testdata.
 package main
 
 import (
@@ -37,30 +48,28 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
-	"hash/fnv"
-	"iter"
 	"log"
 	"maps"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/fwilkerson/practices/internal/style"
 )
 
 const (
-	maxComplexity = 15
-	maxLines      = 80
-	maxOperators  = 1
-	maxArguments  = 4
-	minDuplicate  = 10
+	maxComplexity     = 15
+	maxLines          = 80
+	maxOperators      = 1
+	maxParameters     = 4
+	minDuplicateLines = 10
 )
 
-// failure is one rule that a function fails at a line. cost is the points it takes from its file.
 type failure struct {
-	path string
-	line int
-	msg  string
-	cost int
+	path   string
+	line   int
+	msg    string
+	points int
 }
 
 func main() {
@@ -78,7 +87,7 @@ func main() {
 	lost := map[string]int{}
 	for _, f := range failures {
 		fmt.Printf("%s:%d: %s\n", f.path, f.line, f.msg)
-		lost[f.path] += f.cost
+		lost[f.path] += f.points
 	}
 
 	for _, path := range slices.Sorted(maps.Keys(lost)) {
@@ -90,10 +99,9 @@ func main() {
 	}
 }
 
-// check returns each failure in the Go files under root that a person wrote, in the order of their paths.
 func check(root string) ([]failure, error) {
 	var failures []failure
-	seen := map[uint64]string{}
+	seen := map[string]string{}
 	err := style.Walk(root, func(path string, src []byte) error {
 		found, err := checkFile(path, src, seen)
 		failures = append(failures, found...)
@@ -104,9 +112,7 @@ func check(root string) ([]failure, error) {
 	return failures, err
 }
 
-// checkFile returns each failure in the file at path, which holds src. seen maps the shape of each body checked so
-// far to where it is, and checkFile adds this file's.
-func checkFile(path string, src []byte, seen map[uint64]string) ([]failure, error) {
+func checkFile(path string, src []byte, seen map[string]string) ([]failure, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
 	if err != nil {
@@ -114,59 +120,92 @@ func checkFile(path string, src []byte, seen map[uint64]string) ([]failure, erro
 	}
 
 	var failures []failure
-	file := source{fset: fset, path: path, src: src, lines: bytes.Split(src, []byte("\n"))}
+	file := source{fset: fset, path: path, src: src, lines: bytes.Split(src, []byte("\n")), seen: seen}
 	for _, d := range f.Decls {
 		if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-			failures = append(failures, file.failures(fn, seen)...)
+			failures = append(failures, file.failures(fn)...)
 		}
 	}
 
 	return failures, nil
 }
 
-// source is one parsed file. lines holds each line of src.
 type source struct {
 	fset  *token.FileSet
 	path  string
 	src   []byte
 	lines [][]byte
+
+	// seen maps the shape of a body to the first function that has it, such as "Total in order/order.go". Every file
+	// shares one map, so that a body can repeat one from another file.
+	seen map[string]string
 }
 
-// failures returns a failure for each rule that fn fails. It records fn's body in seen.
-func (s source) failures(fn *ast.FuncDecl, seen map[uint64]string) []failure {
+func (s source) failures(fn *ast.FuncDecl) []failure {
 	var failures []failure
-	fail := func(at token.Pos, n, limit int, format string, args ...any) {
-		if n > limit {
-			cost := 1 + min(n/(2*limit+2), 1)
+	fail := func(at token.Pos, points int, format string, args ...any) {
+		if points > 0 {
 			msg := fn.Name.Name + " " + fmt.Sprintf(format, args...)
-			failures = append(failures, failure{s.path, s.fset.Position(at).Line, msg, cost})
+			failures = append(failures, failure{s.path, s.fset.Position(at).Line, msg, points})
 		}
 	}
 
-	n := stmts(fn.Body.List, 0)
-	fail(fn.Pos(), n, maxComplexity, "has a cognitive complexity of %d, over %d", n, maxComplexity)
-	n = s.code(fn) - s.folded(fn.Body)
-	fail(fn.Pos(), n, maxLines, "holds %d lines of code, over %d", n, maxLines)
-	n = fn.Type.Params.NumFields()
-	fail(fn.Pos(), n, maxArguments, "takes %d parameters, over %d", n, maxArguments)
-	for cond := range conditions(fn.Body) {
+	cost := complexity(0, fn.Body)
+	fail(fn.Pos(), pointsLost(cost, maxComplexity), "has a cognitive complexity of %d, over %d", cost, maxComplexity)
+	length := s.length(fn)
+	fail(fn.Pos(), pointsLost(length, maxLines), "holds %d lines of code, over %d", length, maxLines)
+	params := fn.Type.Params.NumFields()
+	fail(fn.Pos(), pointsLost(params, maxParameters), "takes %d parameters, over %d", params, maxParameters)
+	for _, cond := range conditions(fn.Body) {
 		n := operators(cond)
-		fail(cond.Pos(), n, maxOperators, "has a condition with %d of && and ||", n)
+		fail(cond.Pos(), pointsLost(n, maxOperators), "has a condition with %d of && and ||", n)
 	}
 
-	if callee, ok := passesThrough(fn); ok {
-		fail(fn.Pos(), 1, 0, "only hands its parameters on to %s", callee)
+	if callee := passesThroughTo(fn); callee != "" {
+		fail(fn.Pos(), 1, "only hands its parameters on to %s", callee)
 	}
 
-	if first, ok := s.repeated(fn, seen); ok {
-		fail(fn.Pos(), 1, 0, "repeats the body of %s", first)
+	if first := s.repeats(fn); first != "" {
+		fail(fn.Pos(), 1, "repeats the body of %s", first)
 	}
 
 	return failures
 }
 
-// code counts the lines of n that hold code. A blank line holds none, and neither does a line that starts with //.
-func (s source) code(n ast.Node) (count int) {
+func pointsLost(count, limit int) int {
+	leastFailing := limit + 1
+	switch {
+	case count >= 2*leastFailing:
+		return 2
+	case count >= leastFailing:
+		return 1
+	}
+
+	return 0
+}
+
+func (s source) length(fn *ast.FuncDecl) int {
+	lines := s.codeLines(fn)
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		body := switchBody(n)
+		if body == nil {
+			return true
+		}
+
+		longest := 0
+		for _, c := range body.List {
+			lines -= s.codeLines(c)
+			longest = max(longest, s.codeLines(c))
+		}
+
+		lines += longest
+		return false // A switch inside a case is part of that case's lines, which are counted by now.
+	})
+
+	return lines
+}
+
+func (s source) codeLines(n ast.Node) (count int) {
 	for _, line := range s.lines[s.fset.Position(n.Pos()).Line-1 : s.fset.Position(n.End()).Line] {
 		if text := bytes.TrimSpace(line); len(text) > 0 && !bytes.HasPrefix(text, []byte("//")) {
 			count++
@@ -176,254 +215,198 @@ func (s source) code(n ast.Node) (count int) {
 	return count
 }
 
-// folded counts the lines of code under root that a reader skips. For each outermost switch, that is every case
-// but its longest.
-func (s source) folded(root ast.Node) (count int) {
-	ast.Inspect(root, func(n ast.Node) bool {
-		clauses, ok := cases(n)
-		if !ok {
-			return true
-		}
+func switchBody(n ast.Node) *ast.BlockStmt {
+	switch s := n.(type) {
+	case *ast.SwitchStmt:
+		return s.Body
+	case *ast.TypeSwitchStmt:
+		return s.Body
+	case *ast.SelectStmt:
+		return s.Body
+	}
 
-		all, longest := 0, 0
-		for _, c := range clauses {
-			all, longest = all+s.code(c), max(longest, s.code(c))
-		}
-
-		count += all - longest
-		return false
-	})
-
-	return count
+	return nil
 }
 
-// repeated reports whether fn's body repeats one in seen, and names that one. It records a new body in seen. Only a
-// body of 10 lines or more, in two statements or more, counts. So a func that only fills a struct repeats nothing.
-func (s source) repeated(fn *ast.FuncDecl, seen map[uint64]string) (first string, ok bool) {
-	if s.code(fn.Body) < minDuplicate || len(fn.Body.List) < 2 {
-		return "", false
+// repeats returns the first function with the same body as fn, or "" if fn is the first.
+func (s source) repeats(fn *ast.FuncDecl) string {
+	// One statement can fill many lines and still do little, such as a return of a struct literal.
+	if s.codeLines(fn.Body) < minDuplicateLines || len(fn.Body.List) < 2 {
+		return ""
 	}
 
 	shape := s.shape(fn.Body)
-	if first, ok = seen[shape]; !ok {
-		seen[shape] = fn.Name.Name + " in " + s.path
+	first, ok := s.seen[shape]
+	if !ok {
+		s.seen[shape] = fn.Name.Name + " in " + s.path
 	}
 
-	return first, ok
+	return first
 }
 
-// shape hashes body's tokens, with each name and each literal replaced by its kind. So two bodies that differ only
-// in names and literals have one shape.
-func (s source) shape(body *ast.BlockStmt) uint64 {
+// shape returns body's tokens, with only the kind of each name and literal. Both a += 1 and b += 2 give
+// "IDENT += INT ;".
+func (s source) shape(body *ast.BlockStmt) string {
 	text := s.src[s.fset.Position(body.Pos()).Offset:s.fset.Position(body.End()).Offset]
 	var sc scanner.Scanner
 	sc.Init(token.NewFileSet().AddFile("", -1, len(text)), text, nil, 0)
-	h := fnv.New64a()
+	var shape strings.Builder
 	for {
 		_, tok, _ := sc.Scan()
 		if tok == token.EOF {
-			return h.Sum64()
+			return shape.String()
 		}
 
-		_, _ = h.Write([]byte(tok.String() + " ")) // A hash.Hash never returns an error from Write.
+		shape.WriteString(tok.String() + " ")
 	}
 }
 
-// cases returns the clauses of n when n is a switch, a type switch or a select.
-func cases(n ast.Node) ([]ast.Stmt, bool) {
-	switch s := n.(type) {
-	case *ast.SwitchStmt:
-		return s.Body.List, true
-	case *ast.TypeSwitchStmt:
-		return s.Body.List, true
-	case *ast.SelectStmt:
-		return s.Body.List, true
-	}
-
-	return nil, false
-}
-
-// stmts sums the cognitive complexity of list, which is nested depth levels deep.
-func stmts(list []ast.Stmt, depth int) (cost int) {
-	for _, s := range list {
-		cost += stmt(s, depth)
-	}
-
-	return cost
-}
-
-func stmt(s ast.Stmt, depth int) int {
-	if clauses, ok := cases(s); ok {
-		costliest := 0
-		for _, c := range clauses {
-			costliest = max(costliest, clause(c, depth+1))
+// complexity returns the cognitive complexity of nodes that are nested depth levels deep. It ignores a nil node, such
+// as the Init of an if that has none.
+func complexity(depth int, nodes ...ast.Node) (cost int) {
+	visit := func(n ast.Node) bool {
+		if body := switchBody(n); body != nil {
+			cost += 1 + depth + costliestCase(depth+1, body)
+			return false
 		}
 
-		return 1 + depth + costliest
-	}
-
-	switch s := s.(type) {
-	case *ast.IfStmt:
-		return 1 + depth + exprs(depth, s.Init, s.Cond) + stmts(s.Body.List, depth+1) + otherwise(s.Else, depth)
-	case *ast.ForStmt:
-		return 1 + depth + exprs(depth, s.Init, s.Cond, s.Post) + stmts(s.Body.List, depth+1)
-	case *ast.RangeStmt:
-		return 1 + depth + exprs(depth, s.X) + stmts(s.Body.List, depth+1)
-	case *ast.BlockStmt:
-		return stmts(s.List, depth)
-	case *ast.LabeledStmt:
-		return stmt(s.Stmt, depth)
-	case *ast.BranchStmt:
-		if s.Label != nil {
-			return 1
-		}
-	}
-
-	return exprs(depth, s)
-}
-
-// otherwise is the cost of an if's else. An else costs 1, and so does an else if, whatever its depth.
-func otherwise(els ast.Stmt, depth int) int {
-	switch e := els.(type) {
-	case *ast.IfStmt:
-		return stmt(e, depth) - depth
-	case *ast.BlockStmt:
-		return 1 + stmts(e.List, depth+1)
-	}
-
-	return 0
-}
-
-// clause is the cost of one case of a switch or a select: its expressions and its body.
-func clause(c ast.Stmt, depth int) int {
-	switch c := c.(type) {
-	case *ast.CaseClause:
-		cost := stmts(c.Body, depth)
-		for _, e := range c.List {
-			cost += exprs(depth, e)
-		}
-
-		return cost
-	case *ast.CommClause:
-		return exprs(depth, c.Comm) + stmts(c.Body, depth)
-	}
-
-	return 0
-}
-
-// exprs is the cost of the expressions under each of nodes. A chain of && costs 1, and so does a chain of ||. So
-// a && b && c costs 1, and a && b || c costs 2. A function literal costs what its body does, one level deeper.
-func exprs(depth int, nodes ...ast.Node) (cost int) {
-	counted := map[*ast.BinaryExpr]bool{}
-	for _, node := range nodes {
-		if node == nil {
-			continue
-		}
-
-		ast.Inspect(node, func(n ast.Node) bool {
-			switch e := n.(type) {
-			case *ast.FuncLit:
-				cost += stmts(e.Body.List, depth+1)
-				return false
-			case *ast.BinaryExpr:
-				if logical(e) && !counted[e] {
-					cost += runs(e, token.ILLEGAL, counted)
-				}
+		switch n := n.(type) {
+		case *ast.IfStmt:
+			cost += 1 + depth + complexity(depth, n.Init, n.Cond) + complexity(depth+1, n.Body)
+			cost += elseCost(depth, n.Else)
+			return false
+		case *ast.ForStmt:
+			cost += 1 + depth + complexity(depth, n.Init, n.Cond, n.Post) + complexity(depth+1, n.Body)
+			return false
+		case *ast.RangeStmt:
+			cost += 1 + depth + complexity(depth, n.X) + complexity(depth+1, n.Body)
+			return false
+		case *ast.FuncLit:
+			cost += complexity(depth+1, n.Body)
+			return false
+		case *ast.BranchStmt:
+			if n.Label != nil {
+				cost++
 			}
+		case *ast.BinaryExpr:
+			cost += operatorCost(n)
+		}
 
-			return true
-		})
+		return true
+	}
+
+	for _, n := range nodes {
+		if n != nil {
+			ast.Inspect(n, visit)
+		}
 	}
 
 	return cost
 }
 
-func logical(e *ast.BinaryExpr) bool { return e.Op == token.LAND || e.Op == token.LOR }
+func costliestCase(depth int, body *ast.BlockStmt) (cost int) {
+	for _, c := range body.List {
+		cost = max(cost, complexity(depth, c))
+	}
 
-// runs counts the chains of one operator in the tree of && and || under e. above is the operator that joins e to the
-// rest of its tree. It marks each && and || of the tree in counted.
-func runs(e ast.Expr, above token.Token, counted map[*ast.BinaryExpr]bool) int {
-	b, ok := ast.Unparen(e).(*ast.BinaryExpr)
-	if !ok || !logical(b) {
+	return cost
+}
+
+func elseCost(depth int, els ast.Stmt) int {
+	switch els := els.(type) {
+	case *ast.IfStmt:
+		return complexity(depth, els) - depth // An else if costs 1 at any depth, but complexity adds depth to an if.
+	case *ast.BlockStmt:
+		return 1 + complexity(depth+1, els)
+	}
+
+	return 0
+}
+
+// operatorCost returns what e adds to the cost of the chains it is in, so that each chain of one operator costs 1 in
+// all. Go parses a && b && c as (a && b) && c. The inner && costs 1, and the outer one 0.
+func operatorCost(e *ast.BinaryExpr) int {
+	if _, ok := logical(e); !ok {
 		return 0
 	}
 
-	counted[b] = true
-	n := runs(b.X, b.Op, counted) + runs(b.Y, b.Op, counted)
-	if b.Op != above {
-		n++
+	cost := 1
+	for _, operand := range []ast.Expr{e.X, e.Y} {
+		if inner, ok := logical(operand); ok && inner.Op == e.Op {
+			cost--
+		}
 	}
 
-	return n
+	return cost
 }
 
-// operators counts each && and || in the tree of them under e.
-func operators(e ast.Expr) int {
+func logical(e ast.Expr) (*ast.BinaryExpr, bool) {
 	b, ok := ast.Unparen(e).(*ast.BinaryExpr)
-	if !ok || !logical(b) {
+	return b, ok && (b.Op == token.LAND || b.Op == token.LOR)
+}
+
+func conditions(body *ast.BlockStmt) []ast.Expr {
+	var conds []ast.Expr
+	for n := range ast.Preorder(body) {
+		switch n := n.(type) {
+		case *ast.IfStmt:
+			conds = append(conds, n.Cond)
+		case *ast.ForStmt:
+			if n.Cond != nil {
+				conds = append(conds, n.Cond)
+			}
+		case *ast.CaseClause:
+			conds = append(conds, n.List...)
+		}
+	}
+
+	return conds
+}
+
+func operators(cond ast.Expr) int {
+	b, ok := logical(cond)
+	if !ok {
 		return 0
 	}
 
 	return 1 + operators(b.X) + operators(b.Y)
 }
 
-// conditions yields each condition of an if, a for or a case under root.
-func conditions(root ast.Node) iter.Seq[ast.Expr] {
-	return func(yield func(ast.Expr) bool) {
-		ast.Inspect(root, func(n ast.Node) bool {
-			var conds []ast.Expr
-			switch s := n.(type) {
-			case *ast.IfStmt:
-				conds = []ast.Expr{s.Cond}
-			case *ast.ForStmt:
-				conds = []ast.Expr{s.Cond}
-			case *ast.CaseClause:
-				conds = s.List
-			}
-
-			for _, c := range conds {
-				if c != nil && !yield(c) {
-					return false
-				}
-			}
-
-			return true
-		})
-	}
-}
-
-// passesThrough reports whether fn's body is one call that hands on each of fn's parameters as it came. The call may
-// add literals and other bare names. It names the callee, which is a bare function name or a method of fn's receiver.
-func passesThrough(fn *ast.FuncDecl) (callee string, ok bool) {
+// passesThroughTo returns the function that fn only hands its parameters on to, or "" if fn does more. The call may
+// also pass literals and other names, as in func f(a int) { g(a, 0) }.
+func passesThroughTo(fn *ast.FuncDecl) string {
 	call := onlyCall(fn.Body)
 	if call == nil {
-		return "", false
+		return ""
 	}
 
-	own := map[string]bool{}
+	params := map[string]bool{}
 	for _, p := range fn.Type.Params.List {
 		for _, name := range p.Names {
-			own[name.Name] = true
+			params[name.Name] = true
 		}
 	}
 
 	passed := 0
-	for _, a := range call.Args {
-		id, named := a.(*ast.Ident)
-		_, literal := a.(*ast.BasicLit)
-		if named && own[id.Name] {
-			passed++
-		} else if !named && !literal {
-			return "", false
+	for _, arg := range call.Args {
+		switch arg := arg.(type) {
+		case *ast.Ident:
+			if params[arg.Name] {
+				passed++
+			}
+		case *ast.BasicLit:
+		default:
+			return ""
 		}
 	}
 
-	callee, ok = calleeOf(fn, call)
+	if passed == 0 || passed != len(params) {
+		return ""
+	}
 
-	return callee, ok && passed > 0 && passed == len(own)
+	return localCallee(fn, call)
 }
 
-// onlyCall returns the call that is the whole body, or nil when body does anything else.
 func onlyCall(body *ast.BlockStmt) *ast.CallExpr {
 	if len(body.List) != 1 {
 		return nil
@@ -443,22 +426,20 @@ func onlyCall(body *ast.BlockStmt) *ast.CallExpr {
 	return call
 }
 
-// calleeOf names what call calls. It returns false unless that is a bare function name, or a method of fn's
-// receiver.
-func calleeOf(fn *ast.FuncDecl, call *ast.CallExpr) (string, bool) {
+// localCallee returns "" if call calls anything but a function of fn's package or a method of fn's receiver.
+func localCallee(fn *ast.FuncDecl, call *ast.CallExpr) string {
 	switch fun := call.Fun.(type) {
 	case *ast.Ident:
-		return fun.Name, true
+		return fun.Name
 	case *ast.SelectorExpr:
-		if x, named := fun.X.(*ast.Ident); named {
-			return x.Name + "." + fun.Sel.Name, x.Name == receiver(fn)
+		if x, ok := fun.X.(*ast.Ident); ok && x.Name == receiver(fn) {
+			return x.Name + "." + fun.Sel.Name
 		}
 	}
 
-	return "", false
+	return ""
 }
 
-// receiver returns the name of fn's receiver, or "" when fn has none.
 func receiver(fn *ast.FuncDecl) string {
 	if fn.Recv == nil || len(fn.Recv.List[0].Names) == 0 {
 		return ""
