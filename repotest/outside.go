@@ -37,16 +37,18 @@ type goPackage struct {
 // test runs on a Mac.
 func Outside(t testing.TB, outside map[string][]string) {
 	t.Helper()
-	std, err := goList("std")
-	claim.Must(t, err)
-
 	packages, err := goList("./...")
 	claim.Must(t, err)
 
-	// go list std leaves out C, which cgo provides.
-	free := []string{"C"}
-	for _, p := range std {
-		free = append(free, p.ImportPath)
+	deps, err := goList("-deps", "-test", "./...")
+	claim.Must(t, err)
+
+	// go list names no module for a package of the standard library. It leaves out C, which cgo provides.
+	modules := map[string]string{}
+	for _, p := range deps {
+		// Go may build a package again for a test, as "example.com/log [example.com/shop.test]".
+		path, _, _ := strings.Cut(p.ImportPath, " ")
+		modules[path] = p.Module.Path
 	}
 
 	for _, p := range packages {
@@ -55,23 +57,22 @@ func Outside(t testing.TB, outside map[string][]string) {
 			key = within
 		}
 
-		allowed := append([]string{p.Module.Path}, outside[key]...)
+		allowed := append([]string{"", p.Module.Path}, outside[key]...)
 		inTests := append([]string{practicesModule}, allowed...)
-		found := slices.Concat(
-			notIn(allowed, p.Imports), notIn(inTests, p.TestImports), notIn(inTests, p.XTestImports))
+		found := slices.Concat(notIn(allowed, p.Imports, modules), notIn(inTests, p.TestImports, modules),
+			notIn(inTests, p.XTestImports, modules))
 		slices.Sort(found)
 		for _, imp := range slices.Compact(found) {
-			if !slices.Contains(free, imp) {
-				t.Errorf("%s imports %s: use the standard library, or list the module for %q in outside, with the "+
-					"reason in a comment above it.", p.ImportPath, imp, key)
-			}
+			t.Errorf("%s imports %s: use the standard library, or list the module for %q in outside, with the "+
+				"reason in a comment above it.", p.ImportPath, imp, key)
 		}
 	}
 }
 
-func goList(pattern string) ([]goPackage, error) {
+func goList(args ...string) ([]goPackage, error) {
 	var out, failed bytes.Buffer
-	cmd := exec.Command("go", "list", "-json=ImportPath,Module,Imports,TestImports,XTestImports", pattern)
+	args = append([]string{"list", "-json=ImportPath,Module,Imports,TestImports,XTestImports"}, args...)
+	cmd := exec.Command("go", args...)
 	cmd.Stdout, cmd.Stderr = &out, &failed
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("go list: %w\n%s", err, &failed)
@@ -90,12 +91,11 @@ func goList(pattern string) ([]goPackage, error) {
 	return packages, nil
 }
 
-// notIn returns the imports that are in none of modules.
-func notIn(modules, imports []string) []string {
+// notIn returns the imports whose module is not in allowed. modules maps each package to its module.
+func notIn(allowed, imports []string, modules map[string]string) []string {
 	var found []string
 	for _, imp := range imports {
-		holdsImport := func(mod string) bool { return imp == mod || strings.HasPrefix(imp, mod+"/") }
-		if !slices.ContainsFunc(modules, holdsImport) {
+		if !slices.Contains(allowed, modules[imp]) {
 			found = append(found, imp)
 		}
 	}

@@ -64,3 +64,34 @@ replace (
 
 	capture.Text(t, "four imports of modules that no row lists", strings.Join(got, "\n"))
 }
+
+// TestUnlistedPrefix imports two modules that no row lists. The path of one starts with a listed module's path, and
+// the path of the other with the main module's.
+func TestUnlistedPrefix(t *testing.T) {
+	root := t.TempDir()
+	mod := "module example.com/shop\n\ngo 1.27\n"
+	for dir, module := range map[string]string{"log": "example.com/log", "log2": "example.com/log/v2",
+		"shoplog": "example.com/shop/log"} {
+		version := "v0.0.0"
+		if dir == "log2" {
+			version = "v2.0.0"
+		}
+
+		mod += "\nrequire " + module + " " + version + "\n\nreplace " + module + " => ./mods/" + dir + "\n"
+		write(t, root, "mods/"+dir+"/go.mod", "module "+module+"\n\ngo 1.27\n")
+		write(t, root, "mods/"+dir+"/log.go", "package log\n")
+	}
+
+	write(t, root, "go.mod", mod)
+	write(t, root, "shop.go", "package shop\n\nimport (\n\t_ \"example.com/log\"\n"+
+		"\t_ \"example.com/log/v2\"\n\t_ \"example.com/shop/log\"\n)\n")
+
+	t.Chdir(root)
+	got := strings.Join(failures(func(t testing.TB) {
+		Outside(t, map[string][]string{".": {"example.com/log"}})
+	}), "\n")
+	if !claim.Holds(strings.Count(got, " imports ") == 2, strings.Contains(got, "imports example.com/log/v2:"),
+		strings.Contains(got, "imports example.com/shop/log:")) {
+		t.Errorf("Outside reported %q, want example.com/log/v2 and example.com/shop/log", got)
+	}
+}
