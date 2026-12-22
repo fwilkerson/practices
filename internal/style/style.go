@@ -236,11 +236,12 @@ func checks(next, prev ast.Stmt) bool {
 	}
 
 	assigned := assignedNames(prev)
+	// A field can share a variable's name: after name := f(), the name in user.name is not that variable.
 	fields := map[*ast.Ident]bool{}
 	for n := range ast.Preorder(check.Cond) {
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
-			fields[n.Sel] = true // In p.name, name is not a variable.
+			fields[n.Sel] = true
 		case *ast.Ident:
 			if !fields[n] && slices.Contains(assigned, n.Name) {
 				return true
