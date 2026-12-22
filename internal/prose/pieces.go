@@ -26,11 +26,13 @@ const (
 	item                    // the first line of a list item
 )
 
-// markdown is the state of a Markdown file read line by line. Each field says whether the line before is in a block
+// markdown is the state of a Markdown file read line by line. Each bool says whether the line before is in a block
 // of its kind, or is blank. code also holds after a blank line outside a list, where an indented line starts a code
 // block.
 type markdown struct {
-	front, fence, comment, code, list, blank bool
+	fence Fence
+
+	front, comment, code, list, blank bool
 }
 
 // kind reads line, the line of index i, and returns what it is.
@@ -42,9 +44,7 @@ func (m *markdown) kind(i int, line string) lineKind {
 	case i == 0 && trimmed == "---", m.front && trimmed == "---":
 		m.front = i == 0
 	case m.front:
-	case strings.HasPrefix(trimmed, "```"), strings.HasPrefix(trimmed, "~~~"):
-		m.fence = !m.fence
-	case m.fence:
+	case m.fence.Holds(line):
 	case m.comment, strings.HasPrefix(trimmed, "<!--"):
 		m.comment = !strings.Contains(trimmed, "-->")
 	case m.blank:

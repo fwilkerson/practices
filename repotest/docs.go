@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/prose"
 )
 
 // linkTarget finds docs/guide.md in [the guide](docs/guide.md "a title").
@@ -117,14 +118,9 @@ func readDocs(t testing.TB, patterns []string) []doc {
 // unfenced yields each line of a Markdown text that is outside a fenced code block, with its line number.
 func unfenced(text string) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
-		fenced := false
+		var fence prose.Fence
 		for i, line := range strings.Split(text, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "```") {
-				fenced = !fenced
-				continue
-			}
-
-			if !fenced && !yield(i+1, line) {
+			if !fence.Holds(line) && !yield(i+1, line) {
 				return
 			}
 		}

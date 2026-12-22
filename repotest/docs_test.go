@@ -1,11 +1,13 @@
 package repotest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/prose"
 )
 
 // TestBrokenLinks plants one doc in a scratch repository. Each of its links is one that Links allows, but for the
@@ -46,6 +48,45 @@ func TestBrokenLinksNoDoc(t *testing.T) {
 	}
 
 	capture.Text(t, "a doc that does not exist", got[0])
+}
+
+// TestFences holds that both of a doc's readers, Links and package prose, find the same fenced code blocks. Each
+// link to gone.md but the last is in a block.
+func TestFences(t *testing.T) {
+	const link = "[x](gone.md)\n"
+	for name, tc := range map[string]struct {
+		doc  string
+		want int // the line of the link that is outside a block
+	}{
+		"a one-line code span":        {"```a span```\n" + link, 2},
+		"a fence of tildes":           {"~~~\n" + link + "```\n~~~\n" + link, 5},
+		"three backticks within four": {"````md\n```\n" + link + "```\n" + link + "````\n" + link, 7},
+		"a longer closing fence":      {"```\n" + link + "`````\n" + link, 4},
+		"a closing fence has no word": {"```\n```go\n" + link + "```\n" + link, 5},
+		"a fence in a list item":      {"- a\n\n    ```go\n    " + link + "    ```\n" + link, 6},
+		"backticks after tildes":      {"~~~ a`b\n" + link + "~~~\n" + link, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			write(t, ".", "a.md", tc.doc)
+			want := []string{fmt.Sprintf("a.md:%d: the link to gone.md names no file. Fix the path, or drop the link.",
+				tc.want)}
+			if diff := claim.Diff(want, failures(func(t testing.TB) { Links(t, "a.md") })); diff != "" {
+				t.Errorf("Links' problems differ (-want +got):\n%s", diff)
+			}
+
+			var got []int
+			for n, text := range prose.Text("a.md", []byte(tc.doc)) {
+				if text == "[x" {
+					got = append(got, n)
+				}
+			}
+
+			if diff := claim.Diff([]int{tc.want}, got); diff != "" {
+				t.Errorf("the lines of the link in prose.Text differ (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 // TestHeavyContext plants three instruction files. One is within its limit, one imports a file, and one is too long.
