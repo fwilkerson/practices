@@ -116,3 +116,34 @@ Package `capture` was the first one reworked. These are his reactions, as eviden
 He liked the comment on `inputLabel`: he read it in one pass, and it was clear what the func does.
 
 A reader should know a package from its name, its public funcs and perhaps its doc, and rarely open the code.
+
+## The first trial of a rule
+
+A fresh Opus 5.6 agent at medium effort reworked `internal/style` from this rule and the example of `capture`. It took 5
+minutes and cost $1.41. The rule is not in `guide.md` yet:
+
+- Give every package and every public name a doc. Comment private code only where it would make a reader ask "why?",
+  and answer that.
+- Before you explain code, try to remove the need: a better name, a package from Go's library or `golang.org/x`, or
+  less code.
+- Say what the code does, or what the reader must do, and then why. For code that guards against a problem, say when
+  the problem happens.
+- Use the plain word for an action, and name the idea that explains it, such as "cached". Leave no "it", "its" or
+  made-up term for the reader to work out.
+- Show a line of code where it says more than a sentence.
+- Never guess a reason. Give one that the code, a test or the history holds, or none.
+
+In place of the guide's rule on each limit and timeout, it read: "After the sample, a package doc says only what would
+surprise a caller."
+
+What Frank said about the result:
+
+| What he read                                                     | What was wrong                                        |
+|------------------------------------------------------------------|-------------------------------------------------------|
+| "checks Go source by the rules of go tool style"                 | It named another tool, and not what the package finds |
+| "Call [Generated] first to leave such a file out, or ... [Walk]" | The usual way came last, and no code showed the other |
+| "Check uses path only to name the file"                          | Roundabout. "Check only uses path to name the file"   |
+| "it always ends at an empty one, so yield an empty line ..."     | The rule, with no word on what goes wrong without it  |
+
+He liked the example in the comment on `checks`: "as in err := f(); if err != nil". He is fine with a name in brackets,
+which Go's doc tools turn into a link, if every package does it.
