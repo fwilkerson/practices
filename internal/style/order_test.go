@@ -112,7 +112,7 @@ type orderCase struct {
 
 func TestCheckOrder(t *testing.T) {
 	checkOrder(t, map[string]orderCase{
-		"the sample in order.md, with doc comments": {
+		"a file of each kind of declaration, with doc comments": {
 			src:      shuffled,
 			want:     sample,
 			problems: fixed(10, "parse", "round"),
