@@ -150,7 +150,8 @@ out something that most callers need, and say what in your last reply.
 
 Write each one to a file of its own, such as `bugs/links-cuts-a-path-at-a-parenthesis.md`. The `bugs` monitor gives the
 file to a session that has seen nothing else. That session writes a failing test from the file, and a second one fixes
-the code. Before you write, read the files that `bugs/` holds, and file no bug twice.
+the code. Before you write, read the files that `bugs/` holds, and file no bug twice. Delete the file of a bug that you
+fixed.
 
 Name the bug in the title, then the package whose rework found it, and the date. Then write three sections:
 
