@@ -1,4 +1,5 @@
 .  2026-12-22
+acceptance/size-languages 2026-12-23
 capture 2026-12-22
 claim 2026-12-22
 cmd/adopt 2026-12-22
