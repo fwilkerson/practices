@@ -16,6 +16,8 @@ var outside = map[string][]string{
 	"capture": {"golang.org/x/net"},
 	// Diff shows how two values differ.
 	"claim": {"github.com/google/go-cmp"},
+	// The tokenizer finds the comments of an HTML file, and the text of its <script> and <style> elements.
+	"cmd/size": {"golang.org/x/net/html"},
 	// CheckFilePath is go get's rule for a file's name. A test holds each capture's name to it.
 	"internal/prose": {"golang.org/x/mod"},
 	// CheckDir lists each file of this module that go get refuses. TestFetch fails on one.

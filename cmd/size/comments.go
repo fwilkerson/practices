@@ -21,6 +21,7 @@ var kindNames = [numKinds]string{
 	testDoc:       "test",
 	helper:        "helper",
 	example:       "example",
+	nonGo:         "non-go",
 }
 
 // directive matches a comment that Go reads as a directive, such as //go:embed. No doc holds such a comment.
@@ -42,6 +43,7 @@ const (
 	testDoc                          // // TestTotal checks an order with a discount.
 	helper                           // // newOrder returns a paid order.
 	example                          // // Output: 7
+	nonGo                            // /* The cart floats on a phone. */
 	numKinds
 )
 
@@ -136,7 +138,7 @@ func docKind(names ...*ast.Ident) commentKind {
 	return unexportedDoc
 }
 
-// isTest reports whether path is a _test.go file, or is in a directory such as repotest.
+// isTest reports whether path, a Go file, is a _test.go file, or is in a directory such as repotest.
 func isTest(path string) bool {
 	// When size runs inside repotest, the path "style.go" does not name that directory.
 	if abs, err := filepath.Abs(path); err == nil {

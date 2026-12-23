@@ -1,30 +1,50 @@
 TestCommand shows each state below. go test writes this file again on each run.
 -- one directory --
 $ go tool size order
-             code   fake   test  bench  generated  comment  test%  comment%
-order/*.go     15      0      0      0          0       10     0%       66%
-order          15      0      0      0          0       10     0%       66%
+          code   fake   test  bench  generated  comment  test%  comment%
+order/*     15      0      0      0          0       10     0%       66%
+order       15      0      0      0          0       10     0%       66%
 -- three directories, two with an Emacs lock file --
 $ go tool size order docs .
-             code   fake   test  bench  generated  comment  test%  comment%
-order/*.go     15      0      0      0          0       10     0%       66%
-order          15      0      0      0          0       10     0%       66%
+          code   fake   test  bench  generated  comment  test%  comment%
+order/*     15      0      0      0          0       10     0%       66%
+order       15      0      0      0          0       10     0%       66%
 
-docs            0      0      0      0          0        0      -         -
+docs         0      0      0      0          0        0      -         -
 
-docs            0      0      0      0          0        0      -         -
-order          15      0      0      0          0       10     0%       66%
-.              15      0      0      0          0       10     0%       66%
+docs         0      0      0      0          0        0      -         -
+order       15      0      0      0          0       10     0%       66%
+.           15      0      0      0          0       10     0%       66%
 
-total          30      0      0      0          0       20     0%       66%
+total       30      0      0      0          0       20     0%       66%
 -- a directory that does not exist --
 $ go tool size ordr
 size: open ordr: no such file or directory
 -- a file with an unclosed string --
 $ go tool size .
 size: docs/docs.go: 3:9: string literal not terminated
--- the help --
-$ go tool size -h
-usage: go tool size [-comments] [directory ...]
+-- the code lines by language --
+$ go tool size -languages order
+            go     js     ts   html    css    sql  templ
+order/*     15      0      0      0      0      0      0
+order       15      0      0      0      0      0      0
+-- two flags that exclude each other --
+$ go tool size -comments -languages
+usage: go tool size [-comments | -languages] [directory ...]
   -comments
     	print the comment lines alone, by what each documents
+  -languages
+    	print the code lines alone, by language
+-- a repository on a machine with no git --
+$ go tool size order
+size: skipped nothing that git ignores in order: git ls-files: exec: "git": executable file not found in $PATH
+          code   fake   test  bench  generated  comment  test%  comment%
+order/*     15      0      0      0          0       10     0%       66%
+order       15      0      0      0          0       10     0%       66%
+-- the help --
+$ go tool size -h
+usage: go tool size [-comments | -languages] [directory ...]
+  -comments
+    	print the comment lines alone, by what each documents
+  -languages
+    	print the code lines alone, by language

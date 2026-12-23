@@ -7,7 +7,8 @@ rules a tool can count. A project adds this module to its `go.mod`, and `go test
 go.mod tool lines     go tool guide        prints guide.md
                       go tool health       scores each file from 10 to 1, by six counted rules
                       go tool style        the rules gofmt leaves out, fixed where it can
-                      go tool size         lines of code, test and comment for each directory
+                      go tool size         lines of code, test and comment for each directory, in
+                                           Go, JavaScript, TypeScript, HTML, CSS, SQL and templ
 
 go run                cmd/adopt            sets a project up with the rest of this table
 
@@ -95,13 +96,13 @@ $ go tool size .
         code   fake   test  bench  generated  comment  test%  comment%
 docs       0      0      0      0          0        0      -         -
 order     15      0     13      0          0        3    86%       10%
-*.go       0      0     12      0          0        1      -        8%
+*          0      0     12      0          0        1      -        8%
 .         15      0     25      0          0        4   166%       10%
 ```
 
 Health and style -l exit 1 when they find something. Style without -l fixes the formatting, the blank lines and
-the order of each file's declarations in place, and lists what it left. `go doc ./cmd/style` states the order. Each
-command needs only Go.
+the order of each file's declarations in place, and lists what it left. `go doc ./cmd/style` states the order. Size
+skips what git ignores, where it finds a repository. Each command needs only Go.
 
 ## Hold the repository to them
 

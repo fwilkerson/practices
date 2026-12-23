@@ -111,6 +111,27 @@ func TestCommand(t *testing.T) {
 	out, _ = unclosed.CombinedOutput()
 	capture.Text(t, "a file with an unclosed string", "$ go tool size .\n"+string(out))
 
+	split := exec.Command(bin, "-languages", "order")
+	split.Dir = dir
+	out, err = split.CombinedOutput()
+	claim.Must(t, err)
+	capture.Text(t, "the code lines by language", "$ go tool size -languages order\n"+string(out))
+
+	both := exec.Command(bin, "-comments", "-languages")
+	out, _ = both.CombinedOutput()
+	capture.Text(t, "two flags that exclude each other", "$ go tool size -comments -languages\n"+string(out))
+	if code := both.ProcessState.ExitCode(); code != 2 {
+		t.Errorf("size -comments -languages exits %d; want 2", code)
+	}
+
+	claim.Must(t, os.Mkdir(filepath.Join(dir, "order", ".git"), 0o755))
+	noGit := exec.Command(bin, "order")
+	noGit.Dir = dir
+	noGit.Env = append(os.Environ(), "PATH=")
+	out, err = noGit.CombinedOutput()
+	claim.Must(t, err)
+	capture.Text(t, "a repository on a machine with no git", "$ go tool size order\n"+string(out))
+
 	help, _ := exec.Command(bin, "-h").CombinedOutput()
 	capture.Text(t, "the help", "$ go tool size -h\n"+string(help))
 }
@@ -225,34 +246,92 @@ func TestLines(t *testing.T) {
 	}
 }
 
-// TestReport checks the two tables that report writes for the same rows. A row with no name is a blank line.
+// TestReport checks the three tables that report writes for the same rows. A row with no name is a blank line.
 func TestReport(t *testing.T) {
 	rows := []row{
-		{"order", count{code: 15, test: 13, comment: 3, byKind: [numKinds]int{packageDoc: 1, exportedDoc: 2}}},
+		{"order", count{code: 15, test: 13, comment: 3, byKind: [numKinds]int{packageDoc: 1, exportedDoc: 2},
+			byLanguage: [numLanguages]int{golang: 15}}},
 		{},
-		{"total", count{code: 15, test: 25, comment: 4, byKind: [numKinds]int{packageDoc: 1, exportedDoc: 2, helper: 1}}},
+		{"total", count{code: 15, test: 25, comment: 4, byKind: [numKinds]int{packageDoc: 1, exportedDoc: 2, helper: 1},
+			byLanguage: [numLanguages]int{golang: 15}}},
 	}
 	for _, tt := range []struct {
-		name   string
-		byKind bool
-		want   string
+		name  string
+		table table
+		want  string
 	}{
-		{"the usual table", false, "" +
+		{"the usual table", usual, "" +
 			"        code   fake   test  bench  generated  comment  test%  comment%\n" +
 			"order     15      0     13      0          0        3    86%       10%\n" +
 			"\n" +
 			"total     15      0     25      0          0        4   166%       10%\n"},
-		{"the -comments table", true, "" +
-			"       package  exported  unexported  field  inline  other   test  helper  example\n" +
-			"order        1         2           0      0       0      0      0       0        0\n" +
+		{"the -comments table", byComment, "" +
+			"       package  exported  unexported  field  inline  other   test  helper  example  non-go\n" +
+			"order        1         2           0      0       0      0      0       0        0       0\n" +
 			"\n" +
-			"total        1         2           0      0       0      0      0       1        0\n"},
+			"total        1         2           0      0       0      0      0       1        0       0\n"},
+		{"the -languages table", byLanguage, "" +
+			"          go     js     ts   html    css    sql  templ\n" +
+			"order     15      0      0      0      0      0      0\n" +
+			"\n" +
+			"total     15      0      0      0      0      0      0\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var b bytes.Buffer
-			report(&b, rows, tt.byKind)
+			report(&b, rows, tt.table)
 			if got := b.String(); got != tt.want {
 				t.Errorf("report wrote:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestTally checks what counts in a git repository, where no table's sample shows it.
+func TestTally(t *testing.T) {
+	dir := t.TempDir()
+	write := func(path string) {
+		path = filepath.Join(dir, path)
+		claim.Must(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		claim.Must(t, os.WriteFile(path, []byte("a {}\n"), 0o644))
+	}
+
+	run := func(args ...string) {
+		_, err := git(dir, args...)
+		claim.Must(t, err)
+	}
+
+	// A git hook that runs this test sets these for its own repository.
+	t.Setenv("GIT_DIR", filepath.Join(dir, "none"))
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(dir, "none"))
+	run("init")
+	claim.Must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("bin/\n"), 0o644))
+	write("web/site.css")
+	write("bin/kept.css")
+	run("add", "--force", "bin/kept.css")
+	write("bin/lib/out.css")
+	run("init", "repos/shop")
+	claim.Must(t, os.WriteFile(filepath.Join(dir, "repos", "shop", ".gitignore"), []byte("*\n!a.css\n"), 0o644))
+	write("repos/shop/a.css")
+	write("repos/shop/dist/out.css")
+	claim.Must(t, os.Symlink("site.css", filepath.Join(dir, "web", "link.css")))
+	claim.Must(t, os.Symlink("gone.css", filepath.Join(dir, "web", "broken.css")))
+	claim.Must(t, os.Symlink("../bin", filepath.Join(dir, "web", "dir.css")))
+
+	for _, tt := range []struct {
+		name, root string
+		want       int
+	}{
+		{"a symbolic link counts as nothing", "web", 1},
+		{"a tracked file counts, though git ignores its directory", ".", 3},
+		{"an ignored directory counts when size is given it", "bin/lib", 1},
+		{"an ignored directory with a tracked file counts whole", "bin", 2},
+		{"a repository below the directory has ignored files of its own", "repos", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, got, err := tally(filepath.Join(dir, tt.root))
+			claim.Must(t, err)
+			if got.code != tt.want {
+				t.Errorf("tally(%s) counts %d lines of code; want %d", tt.root, got.code, tt.want)
 			}
 		})
 	}
