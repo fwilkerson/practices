@@ -23,6 +23,9 @@ You read code you have never seen, as the next developer on this repository will
 4. Read the spec you are given, and its amendments, if there are any. An amendment's new wording replaces the old.
    For each acceptance test N, read its code, as "Acceptance tests" below says, and every file that test runs.
 
+Run no test. kiln ran the gate on this code just before it started you, and every test passed there. Run a command only
+to show a finding, and only the smallest one that shows it.
+
 ## Acceptance tests
 
 <!-- Tailor this: where this project keeps an acceptance test's code, as its build agent writes it. -->
