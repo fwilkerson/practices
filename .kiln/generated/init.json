@@ -223,7 +223,7 @@
       "      }",
       "    },",
       "    \"notify\": {",
-      "      \"description\": \"notify is a command that receives each notification, such as \\\".kiln/notify\\\". A notification says that a build or a fix needs the developer. The command runs with sh -c, and reads the notification as JSON from the environment variable KILN_NOTICE. kiln kills a command that runs past 30 seconds. Absent, or when the command fails, kiln prints the notification as an OSC 9 escape sequence. A terminal shows that sequence as a desktop notification.\",",
+      "      \"description\": \"notify is a command that receives each notification, such as \\\".kiln/notify\\\". A notification says that a build or a fix needs the developer. The command runs with sh -c, and reads the notification as JSON from the environment variable KILN_NOTICE. kiln kills a command that runs past 30 seconds. When the command fails, kiln says why in its output. Absent, kiln notifies nobody. Apart from this command, kiln tells a terminal that reads the Program Status Protocol where each build stands.\",",
       "      \"type\": \"string\"",
       "    },",
       "    \"timeout\": {",
