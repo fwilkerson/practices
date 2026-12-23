@@ -31,10 +31,6 @@ func Example() {
 	}
 
 	fmt.Print(string(body))
-	// This package has no TestCheckout, and a capture with no test fails repotest.Shown.
-	for _, gone := range []string{path, filepath.Dir(path), filepath.Dir(filepath.Dir(path))} {
-		_ = os.Remove(gone) // A directory that holds another capture stays.
-	}
 	// Output:
 	// TestCheckout shows each state below. go test writes this file again on each run.
 	// -- an empty cart --

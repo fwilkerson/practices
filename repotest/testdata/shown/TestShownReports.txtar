@@ -1,5 +1,6 @@
 TestShownReports shows each state below. go test writes this file again on each run.
--- a stale capture, and a message no capture holds --
+-- two stale captures, and a message no capture holds --
+testdata/shown/TestGone/a_case.txtar: no test of its package has the name of this capture. Delete the file, or rename it for the test that writes it now.
 testdata/shown/TestGone.txtar: no test of its package has the name of this capture. Delete the file, or rename it for the test that writes it now.
 the count of messages that no capture holds differs (-held +got):
   map[string]int(

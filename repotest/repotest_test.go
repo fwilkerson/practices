@@ -2,10 +2,14 @@ package repotest
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -146,8 +150,26 @@ func TestScores(t *testing.T) {
 	}
 }
 
-// TestShownGoneSubtest runs Shown on a module that holds the capture of a subtest that is gone. The module's own
-// go test wrote the other captures. A run of one subtest then keeps each capture.
+// TestShownDoc holds that the doc of Shown leaves a deleted subtest's capture to the developer.
+func TestShownDoc(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "shown.go", nil, parser.ParseComments)
+	claim.Must(t, err)
+	shown, _ := f.Scope.Lookup("Shown").Decl.(*ast.FuncDecl)
+	doc := onOneLine(shown.Doc.Text())
+	for _, want := range []string{"subtest", "not report", "by hand", "counts? as shown"} {
+		if !regexp.MustCompile(want).MatchString(doc) {
+			t.Errorf("the doc of Shown lacks %q. Say that the capture of a deleted subtest is not reported, and to "+
+				"delete that file by hand, since its messages still count as shown. The doc:\n%s", want, doc)
+		}
+	}
+
+	if old := "whose test or subtest"; strings.Contains(doc, old) {
+		t.Errorf("the doc of Shown still says %q, want it to promise a report for a top-level test alone", old)
+	}
+}
+
+// TestShownGoneSubtest holds that Shown does not report the capture of a subtest that is gone, nor those that the
+// module's own go test wrote. A run of one subtest then keeps each capture.
 func TestShownGoneSubtest(t *testing.T) {
 	t.Chdir(newModule(t))
 	write(t, ".", "order/order_test.go", `package order
@@ -183,7 +205,6 @@ func TestCount(t *testing.T) {
 	}
 
 	goTest(".")
-	live := captures(t)
 	const gone = "order/testdata/shown/TestCart/gone.txtar"
 	write(t, ".", gone, "TestCart/gone shows each state below.\n-- a state --\nHi\n")
 	all := captures(t)
@@ -192,36 +213,31 @@ func TestCount(t *testing.T) {
 		t.Errorf("a run of one subtest changed the captures (-before +after):\n%s", diff)
 	}
 
-	got := strings.Join(failures(func(t testing.TB) { Shown(t, nil) }), "\n")
-	if !strings.Contains(got, gone) {
-		t.Errorf("Shown reported %q, want it to name %s", got, gone)
+	if got := failures(func(t testing.TB) { Shown(t, nil) }); len(got) > 0 {
+		t.Errorf("Shown reported %q, want nothing while TestCart and TestCount exist", got)
 	}
-
-	for path := range live {
-		if strings.Contains(got, path) {
-			t.Errorf("Shown reported %q, want nothing on %s, whose test runs", got, path)
-		}
-	}
-
-	capture.Text(t, "the capture of a subtest that is gone", got)
 }
 
-// TestShownKeepsFlags holds that Shown finds a gone subtest of a test that only a flag of go test builds.
+// TestShownKeepsFlags holds that Shown finds a test that only a flag of go test builds, with that flag or without. It
+// then reports the capture of a test that is gone, and none of the tagged test's subtests.
 func TestShownKeepsFlags(t *testing.T) {
 	t.Chdir(newModule(t))
 	write(t, ".", "style_test.go", shownTest)
 	write(t, ".", "order/tag_test.go", "//go:build integration\n\npackage order\n\nimport \"testing\"\n\n"+
 		"func TestTag(t *testing.T) { t.Run(\"live\", func(t *testing.T) {}) }\n")
-	const gone = "order/testdata/shown/TestTag/gone.txtar"
-	write(t, ".", gone, "TestTag/gone shows each state below.\n-- a state --\nHi\n")
-	out, err := exec.Command("go", "test", "-count=1", "-tags", "integration", ".").CombinedOutput()
-	if !claim.Holds(err != nil, strings.Contains(string(out), gone)) {
-		t.Errorf("go test -tags integration . = %v\n%s\nwant a failure that names %s", err, out, gone)
+	const gone, kept = "order/testdata/shown/TestGone/live.txtar", "order/testdata/shown/TestTag/gone.txtar"
+	write(t, ".", gone, "TestGone/live shows each state below.\n-- a state --\nHi\n")
+	write(t, ".", kept, "TestTag/gone shows each state below.\n-- a state --\nHi\n")
+	for _, tags := range []string{"", "integration"} {
+		out, err := exec.Command("go", "test", "-count=1", "-tags", tags, ".").CombinedOutput()
+		if !claim.Holds(err != nil, strings.Contains(string(out), gone), !strings.Contains(string(out), kept)) {
+			t.Errorf("go test -tags %q . = %v\n%s\nwant a failure that names %s, and not %s",
+				tags, err, out, gone, kept)
+		}
 	}
 }
 
-// TestShownLeftOutSubtest holds that a subtest left out on this system is not reported with no word of t.Skip, which
-// keeps its capture.
+// TestShownLeftOutSubtest holds that Shown does not report the capture of a subtest that only another system runs.
 func TestShownLeftOutSubtest(t *testing.T) {
 	t.Chdir(newModule(t))
 	write(t, ".", "order/os_test.go", `package order
@@ -246,28 +262,28 @@ func TestOS(t *testing.T) {
 			"TestOS/"+goos+" shows each state below.\n-- a state --\nHi\n")
 	}
 
-	for _, got := range failures(func(t testing.TB) { Shown(t, nil) }) {
-		if !strings.Contains(got, "t.Skip") {
-			t.Errorf("Shown reported %q, want it to name t.Skip", got)
-		}
+	if got := failures(func(t testing.TB) { Shown(t, nil) }); len(got) > 0 {
+		t.Errorf("Shown reported %q, want nothing while TestOS exists", got)
 	}
 }
 
-// TestShownReports runs Shown on a module that holds a message no capture holds, and a capture whose test is gone.
+// TestShownReports runs Shown on a module that holds a message no capture holds, and two captures whose test is gone.
 func TestShownReports(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "go.mod", "module example.com/shop\n\ngo 1.27\n")
 	write(t, root, "shop.go", "package shop\n\nimport \"fmt\"\n\n// Refund refunds.\n"+
 		"func Refund(id int) error { return fmt.Errorf(\"no order %d\", id) }\n")
 	write(t, root, "testdata/shown/TestGone.txtar", "TestGone shows each state below.\n-- a state --\nHi\n")
+	write(t, root, "testdata/shown/TestGone/a_case.txtar",
+		"TestGone/a_case shows each state below.\n-- a state --\nHi\n")
 	t.Chdir(root)
 
 	got := failures(func(t testing.TB) { Shown(t, nil) })
-	if len(got) != 2 {
-		t.Errorf("Shown reported %q, want a stale capture and a message", got)
+	if len(got) != 3 {
+		t.Errorf("Shown reported %q, want two stale captures and a message", got)
 	}
 
-	capture.Text(t, "a stale capture, and a message no capture holds", strings.Join(got, "\n"))
+	capture.Text(t, "two stale captures, and a message no capture holds", strings.Join(got, "\n"))
 }
 
 // TestShownRunsNoTest holds that Shown starts no second run of a test. go test ./... runs the test at the same time,

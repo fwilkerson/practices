@@ -20,9 +20,8 @@ import (
 // Start with the counts that the first failure prints, and lower each as your tests show more. To list the messages
 // of a file, drop its row and run the test.
 //
-// Shown also fails on a capture whose test or subtest you renamed or deleted. It takes a subtest for deleted when no
-// string in the Go files of its package gives the subtest's name. Where a test computes the names, as from the files of
-// a directory, Shown keeps its captures.
+// Shown also fails on a capture whose top-level test you renamed or deleted. It does not report the capture of a
+// deleted subtest. Delete that file by hand, since its messages still count as shown.
 //
 // A message is a string constant with a letter in it, in a Go file that is neither a test nor generated. The code
 // passes the message, alone or joined to other text, to one of these:

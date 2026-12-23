@@ -1,3 +1,0 @@
-TestShownGoneSubtest shows each state below. go test writes this file again on each run.
--- the capture of a subtest that is gone --
-order/testdata/shown/TestCart/gone.txtar: no test of its package has the name of this capture. Delete the file, or rename it for the test that writes it now.

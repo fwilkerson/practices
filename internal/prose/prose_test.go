@@ -2,8 +2,12 @@ package prose
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -26,27 +30,83 @@ func TestCaptures(t *testing.T) {
 	}
 }
 
+// TestStale holds that Stale judges a capture by its top-level test alone. The source cannot settle which subtests run.
 func TestStale(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "shop_test.go", "package shop\n\nfunc TestRun(t *testing.T) {}\n")
-	for _, name := range []string{"TestRun", "TestGone"} {
-		write(t, root, "testdata/shown/"+name+".txtar", "x\n")
-	}
+	const oneTest = "package shop\n\nimport \"testing\"\n\n" +
+		"func TestRun(t *testing.T) { t.Run(\"live\", func(*testing.T) {}) }\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		// captures are paths under testdata/shown of the directory shop.
+		captures, want []string
+	}{
+		"a test that is gone": {
+			files:    map[string]string{"shop/shop_test.go": oneTest},
+			captures: []string{"TestGone.txtar", "TestGone/a_case.txtar", "TestGone/live.txtar", "TestRun.txtar"},
+			want:     []string{"TestGone.txtar", "TestGone/a_case.txtar", "TestGone/live.txtar"},
+		},
+		"a subtest that a helper in another package names": {
+			files: map[string]string{
+				"kit/kit.go": "package kit\n\nimport \"testing\"\n\n" +
+					"func Run(t *testing.T, node string, f func(*testing.T)) { t.Run(\"over-http\", f) }\n",
+				"shop/shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/shop/kit\"\n)\n\n" +
+					"func TestMove(t *testing.T) { kit.Run(t, \"a node\", func(t *testing.T) {}) }\n",
+			},
+			captures: []string{"TestMove/over-http.txtar", "TestMove/over-http/a_case.txtar"},
+		},
+		"a subtest that no string names": {
+			files:    map[string]string{"shop/shop_test.go": oneTest},
+			captures: []string{"TestRun/gone.txtar", "TestRun/live.txtar", "TestRun/live/gone.txtar"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for path, src := range tc.files {
+				write(t, root, path, src)
+			}
 
-	stale, err := Stale(root)
-	claim.Must(t, err)
-	if want := filepath.Join(root, "testdata/shown/TestGone.txtar"); len(stale) != 1 || stale[0] != want {
-		t.Errorf("Stale = %q, want %q", stale, want)
+			for _, path := range tc.captures {
+				write(t, root, "shop/testdata/shown/"+path, "x\n")
+			}
+
+			stale, err := Stale(root)
+			claim.Must(t, err)
+
+			var got []string
+			for _, path := range stale {
+				rel, err := filepath.Rel(filepath.Join(root, "shop/testdata/shown"), path)
+				claim.Must(t, err)
+				got = append(got, filepath.ToSlash(rel))
+			}
+
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Stale = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
-// TestStaleDoc holds that the doc of Stale leaves the caller no capture to find and delete by hand.
+// TestStaleDoc holds that the docs of Stale and of package prose leave a deleted subtest's capture to the developer.
 func TestStaleDoc(t *testing.T) {
-	src, err := os.ReadFile("capture.go")
-	claim.Must(t, err)
-	for _, old := range []string{"Stale misses a subtest", "Delete that capture yourself"} {
-		if strings.Contains(string(src), old) {
-			t.Errorf("the doc of Stale still says %q, want it to cover the capture of a subtest that is gone", old)
+	for file, docOf := range map[string]func(*ast.File) string{
+		"prose.go": func(f *ast.File) string { return f.Doc.Text() },
+		"capture.go": func(f *ast.File) string {
+			stale, _ := f.Scope.Lookup("Stale").Decl.(*ast.FuncDecl)
+			return stale.Doc.Text()
+		},
+	} {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ParseComments)
+		claim.Must(t, err)
+		doc := strings.Join(strings.Fields(docOf(f)), " ")
+		for _, want := range []string{"subtest", "not report", "by hand", "counts? as shown"} {
+			if !regexp.MustCompile(want).MatchString(doc) {
+				t.Errorf("the doc in %s lacks %q. Say that the capture of a deleted subtest is not reported, and to "+
+					"delete that file by hand, since its messages still count as shown. The doc:\n%s", file, want, doc)
+			}
+		}
+
+		if old := "whose test or subtest"; strings.Contains(doc, old) {
+			t.Errorf("the doc in %s still says %q, want it to promise a report for a top-level test alone", file, old)
 		}
 	}
 }

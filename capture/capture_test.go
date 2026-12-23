@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,23 @@ type fakeT struct {
 	testing.TB
 	name     string
 	cleanups []func()
+}
+
+// TestMain runs the tests in a temporary directory, which keeps the Example's capture out of the checkout. The root's
+// TestShown reads the checkout's captures at the same time, and fails on one that has no test or that goes away.
+func TestMain(m *testing.M) {
+	root, err := os.MkdirTemp("", "capture")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := os.Chdir(root); err != nil {
+		log.Fatal(err)
+	}
+
+	dir = root
+	m.Run()
+	_ = os.RemoveAll(root)
 }
 
 func TestTextDropsEarlierRuns(t *testing.T) {

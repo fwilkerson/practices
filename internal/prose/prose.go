@@ -16,8 +16,11 @@
 //	shop: no order 42. Run shop orders to list them.
 //
 // Package capture writes the file, with the path from [CaptureFile] and the content from [Capture]. [Captures] lists
-// the captures of a module, and [Stale] lists those whose test or subtest is gone. [Unshown] lists the messages in
+// the captures of a module, and [Stale] lists those whose top-level test is gone. [Unshown] lists the messages in
 // the code that no capture shows.
+//
+// Stale does not report the capture of a deleted subtest. Delete that file by hand, since its messages still count as
+// shown.
 package prose
 
 import "iter"
