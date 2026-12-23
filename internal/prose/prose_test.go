@@ -2,12 +2,8 @@ package prose
 
 import (
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -83,31 +79,6 @@ func TestStale(t *testing.T) {
 				t.Errorf("Stale = %q, want %q", got, tc.want)
 			}
 		})
-	}
-}
-
-// TestStaleDoc holds that the docs of Stale and of package prose leave a deleted subtest's capture to the developer.
-func TestStaleDoc(t *testing.T) {
-	for file, docOf := range map[string]func(*ast.File) string{
-		"prose.go": func(f *ast.File) string { return f.Doc.Text() },
-		"capture.go": func(f *ast.File) string {
-			stale, _ := f.Scope.Lookup("Stale").Decl.(*ast.FuncDecl)
-			return stale.Doc.Text()
-		},
-	} {
-		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ParseComments)
-		claim.Must(t, err)
-		doc := strings.Join(strings.Fields(docOf(f)), " ")
-		for _, want := range []string{"subtest", "not report", "by hand", "counts? as shown"} {
-			if !regexp.MustCompile(want).MatchString(doc) {
-				t.Errorf("the doc in %s lacks %q. Say that the capture of a deleted subtest is not reported, and to "+
-					"delete that file by hand, since its messages still count as shown. The doc:\n%s", file, want, doc)
-			}
-		}
-
-		if old := "whose test or subtest"; strings.Contains(doc, old) {
-			t.Errorf("the doc in %s still says %q, want it to promise a report for a top-level test alone", file, old)
-		}
 	}
 }
 

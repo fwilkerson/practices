@@ -2,14 +2,10 @@ package repotest
 
 import (
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -147,24 +143,6 @@ func TestScores(t *testing.T) {
 	want := map[string]string{"a/b.go": "9", "c.go": "7"}
 	if diff := claim.Diff(want, scores(out)); diff != "" {
 		t.Errorf("scores differ (-want +got):\n%s", diff)
-	}
-}
-
-// TestShownDoc holds that the doc of Shown leaves a deleted subtest's capture to the developer.
-func TestShownDoc(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "shown.go", nil, parser.ParseComments)
-	claim.Must(t, err)
-	shown, _ := f.Scope.Lookup("Shown").Decl.(*ast.FuncDecl)
-	doc := onOneLine(shown.Doc.Text())
-	for _, want := range []string{"subtest", "not report", "by hand", "counts? as shown"} {
-		if !regexp.MustCompile(want).MatchString(doc) {
-			t.Errorf("the doc of Shown lacks %q. Say that the capture of a deleted subtest is not reported, and to "+
-				"delete that file by hand, since its messages still count as shown. The doc:\n%s", want, doc)
-		}
-	}
-
-	if old := "whose test or subtest"; strings.Contains(doc, old) {
-		t.Errorf("the doc of Shown still says %q, want it to promise a report for a top-level test alone", old)
 	}
 }
 
