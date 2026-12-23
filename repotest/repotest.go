@@ -44,7 +44,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -52,6 +51,7 @@ import (
 
 	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/gocmd"
 )
 
 const practicesModule = "github.com/fwilkerson/practices"
@@ -168,7 +168,7 @@ func runGo(args ...string) (stdout, stderr string, err error) {
 	})
 
 	var out, failed bytes.Buffer
-	cmd := exec.Command("go", args...)
+	cmd := gocmd.Command("", args...)
 	cmd.Stdout, cmd.Stderr = &out, &failed
 	err = cmd.Run()
 	return out.String(), failed.String(), err

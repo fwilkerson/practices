@@ -13,13 +13,13 @@ import (
 	"go/types"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/fwilkerson/practices/internal/gocmd"
 	"github.com/fwilkerson/practices/internal/style"
 )
 
@@ -467,9 +467,8 @@ func internalLines(src string) map[int]bool {
 
 func loadModule(root string) ([]typedPackage, error) {
 	// -export compiles each package, so the types of an import come from a file and not from its source.
-	cmd := exec.Command("go", "list", "-e", "-export", "-deps",
+	cmd := gocmd.Command(root, "list", "-e", "-export", "-deps",
 		"-json=ImportPath,Dir,Export,GoFiles,CgoFiles,DepOnly", "./...")
-	cmd.Dir = root
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

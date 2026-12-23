@@ -2,6 +2,7 @@ package practices_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
@@ -22,6 +23,21 @@ var outside = map[string][]string{
 	"internal/prose": {"golang.org/x/mod"},
 	// CheckDir lists each file of this module that go get refuses. TestFetch fails on one.
 	".": {"golang.org/x/mod"},
+}
+
+// TestGoCommands fails when a check of repotest, or a package that the check uses, starts a command without package
+// gocmd. Package gocmd passes on go test's -trimpath.
+func TestGoCommands(t *testing.T) {
+	for _, dir := range []string{"repotest", "internal/prose", "internal/style"} {
+		claim.Must(t, style.Walk(dir, func(path string, src []byte) error {
+			if !strings.HasSuffix(path, "_test.go") && bytes.Contains(src, []byte(`"os/exec"`)) {
+				t.Errorf("%s imports os/exec, and a go command it starts loses go test's -trimpath. "+
+					"Call gocmd.Command.", path)
+			}
+
+			return nil
+		}))
+	}
 }
 
 func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
