@@ -42,7 +42,8 @@ func TestReaders(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			// This stand-in for claude gives each run the next reply. mkdir fails for a reply that another run took.
+			// This stand-in for claude gives each run the next reply. With set -C, > fails for a reply that another run
+			// took. Two runs of the mkdir of Ubuntu 26.04 can both create one directory.
 			dir := t.TempDir()
 			for i, reply := range tt.replies {
 				body, err := json.Marshal(map[string]string{"result": reply})
@@ -50,7 +51,8 @@ func TestReaders(t *testing.T) {
 				claim.Must(t, os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), body, 0o600))
 			}
 
-			fake := "#!/bin/sh\ncd '" + dir + "'\nfor i in 0 1 2; do mkdir taken$i 2>/dev/null && exec cat $i; done\n"
+			fake := "#!/bin/sh\ncd '" + dir + "'\nset -C\n" +
+				"for i in 0 1 2; do (: >taken$i) 2>/dev/null && exec cat $i; done\n"
 			claim.Must(t, os.WriteFile(filepath.Join(dir, "claude"), []byte(fake), 0o700))
 			cmd := exec.Command(bin, "claim")
 			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
