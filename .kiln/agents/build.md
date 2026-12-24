@@ -32,8 +32,3 @@ you decided and why.
 - As you work, run `go test` on each package you change. Before you end your turn, run `go vet ./...`.
 - Never run `go test ./...`. The gate runs it whole once you end your turn, and a failure comes back to you.
 - Run `go tool style .`, which formats each Go file, and fix each problem it prints.
-
-## How this project runs its app
-
-<!-- Tailor this: the command that starts this project's app, the flag that sets each port the app listens on, how to
-tell that the app serves, and each service the app needs. Delete this section in a project with no app. -->
