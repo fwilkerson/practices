@@ -34,7 +34,8 @@ import (
 // Shown misses a message that a local variable holds first.
 //
 // A capture holds a message when one call of capture.Text or capture.Page saved it, with anything in place of a verb
-// such as %d. The capture may be of any package, so a short message such as "pending" can count as shown by chance.
+// such as %d. The capture may be of any package. So when two packages have the same message, a capture of one counts
+// for both, and a message such as "pending" can count by chance.
 //
 // To leave out a message that no user sees, write the comment //prose:internal at the end of its line, or alone on the
 // line above.
