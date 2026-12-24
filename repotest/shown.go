@@ -34,8 +34,10 @@ import (
 // Shown misses a message that a local variable holds first.
 //
 // A capture holds a message when one call of capture.Text or capture.Page saved it, with anything in place of a verb
-// such as %d. To leave out a message that no user sees, write the comment //prose:internal at the end of its line, or
-// alone on the line above.
+// such as %d. The capture may be of any package, so a short message such as "pending" can count as shown by chance.
+//
+// To leave out a message that no user sees, write the comment //prose:internal at the end of its line, or alone on the
+// line above.
 func Shown(t testing.TB, held map[string]int) {
 	t.Helper()
 	unshown, err := prose.Unshown(".")
