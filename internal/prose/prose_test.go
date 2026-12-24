@@ -15,7 +15,8 @@ import (
 func TestCaptures(t *testing.T) {
 	root := t.TempDir()
 	for _, path := range []string{"shop/testdata/shown/TestShop/a_case.txtar", "shop/testdata/shown/notes.md",
-		"testdata/x.txtar", ".dot/testdata/shown/TestShop.txtar", "vendor/x/testdata/shown/TestShop.txtar"} {
+		"testdata/x.txtar", "shop/testdata/shown/.#TestShop.txtar", "shop/testdata/shown/_old.txtar",
+		".dot/testdata/shown/TestShop.txtar", "vendor/x/testdata/shown/TestShop.txtar"} {
 		write(t, root, path, "x\n")
 	}
 

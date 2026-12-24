@@ -34,7 +34,8 @@ func main() {
 	}
 
 	for _, dir := range os.Args[1:] {
-		paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		// The go command ignores a file whose name starts with . or _, such as an editor's lock.
+		paths, err := filepath.Glob(filepath.Join(dir, "[^._]*.go"))
 		if err != nil {
 			log.Fatal(err)
 		}

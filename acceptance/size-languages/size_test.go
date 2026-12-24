@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 // bin is the path of the command that TestMain builds.
@@ -211,9 +212,7 @@ func gitInit(t *testing.T, dir string) {
 func size(t *testing.T, dir string, args ...string) table {
 	t.Helper()
 	// go test caches a pass until a file that the test itself read changes. It does not see what go build reads.
-	sources, err := filepath.Glob("../../cmd/size/*.go")
-	claim.Must(t, err)
-	for _, path := range sources {
+	for _, path := range style.Files("../../cmd/size", "*.go") {
 		_, err := os.ReadFile(path)
 		claim.Must(t, err)
 	}

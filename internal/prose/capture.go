@@ -82,8 +82,8 @@ func CaptureFile(test string) string {
 }
 
 // Captures returns the path of each capture under root, such as shop/testdata/shown/TestRefund.txtar for the root shop.
-// It skips each directory that is named vendor, or whose name starts with . or _. root may also be a file, and Captures
-// then returns it if it is a capture.
+// It skips each file or directory that is named vendor, or whose name starts with . or _, such as an editor's lock.
+// root may also be a file, and Captures then returns it if it is a capture.
 func Captures(root string) ([]string, error) {
 	var captures []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -91,14 +91,13 @@ func Captures(root string) ([]string, error) {
 			return err
 		}
 
-		// The root may be ".", which starts with a dot too.
-		if d.IsDir() && path != root {
-			if name := d.Name(); strings.ContainsAny(name[:1], "._") || name == "vendor" {
+		switch name := d.Name(); {
+		case name == "testdata": // Skips reports it, but it holds the captures.
+		case path != root && style.Skips(name): // The usual root is ".", which Skips reports too.
+			if d.IsDir() {
 				return filepath.SkipDir
 			}
-		}
-
-		if !d.IsDir() && isCapture(path) {
+		case !d.IsDir() && isCapture(path):
 			captures = append(captures, path)
 		}
 

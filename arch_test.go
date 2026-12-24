@@ -2,6 +2,7 @@ package practices_test
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -38,6 +39,19 @@ func TestGoCommands(t *testing.T) {
 			return nil
 		}))
 	}
+}
+
+// TestGoFiles fails on a call of filepath.Glob with a pattern such as *.go, which also returns an editor's lock,
+// .#order.go. It reads one line at a time, so it misses a pattern held in a variable, and a directory walk.
+func TestGoFiles(t *testing.T) {
+	glob := regexp.MustCompile(`filepath\.Glob\(.*\.go"`)
+	claim.Must(t, style.Walk(".", func(path string, src []byte) error {
+		if glob.Match(src) {
+			t.Errorf("%s globs for Go files. Call style.Files, which leaves out those that go test ignores.", path)
+		}
+
+		return nil
+	}))
 }
 
 func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
