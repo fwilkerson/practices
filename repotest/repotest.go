@@ -10,6 +10,7 @@
 //	// outside lists the modules that each package may import.
 //	var outside = map[string][]string{"internal/feed": {"github.com/coder/websocket"}}
 //
+//	func TestCommands(t *testing.T) { repotest.Commands(t) }
 //	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }
 //	func TestDead(t *testing.T)    { repotest.Dead(t) }
 //	func TestGuide(t *testing.T)   { repotest.Guide(t, "docs/guide.md") }
@@ -28,6 +29,8 @@
 //
 // The tests must sit at the root, since a check reads only the directory of its test and those below. [Facts] is the
 // exception: each package calls it from a test of its own, to check the numbers in the package doc.
+//
+// The func [Go] is not a check. Call it to run the go command from a root test of your own.
 //
 // Some checks rely on a command that go tool runs, so your go.mod needs a tool line for each:
 //
@@ -166,6 +169,11 @@ func runGo(args ...string) (stdout, stderr string, err error) {
 
 		return err
 	})
+
+	// The walk skips a script in a hidden directory, such as .kiln, that go run or go build is given by name.
+	for _, arg := range args {
+		_, _ = os.Stat(arg)
+	}
 
 	var out, failed bytes.Buffer
 	cmd := gocmd.Command("", args...)

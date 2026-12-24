@@ -123,15 +123,16 @@ var held = map[string]string{}
 // unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
 var unshown = map[string]int{}
 
-func TestDead(t *testing.T)   { repotest.Dead(t) }
-func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
-func TestHealth(t *testing.T) { repotest.Health(t, held) }
-func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
-func TestModern(t *testing.T) { repotest.Modern(t) }
-func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
-func TestParams(t *testing.T) { repotest.Params(t) }
-func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
-func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
+func TestCommands(t *testing.T) { repotest.Commands(t) }
+func TestDead(t *testing.T)     { repotest.Dead(t) }
+func TestGuide(t *testing.T)    { repotest.Guide(t, "docs/guide.md") }
+func TestHealth(t *testing.T)   { repotest.Health(t, held) }
+func TestLinks(t *testing.T)    { repotest.Links(t, "README.md", "docs/practices.md") }
+func TestModern(t *testing.T)   { repotest.Modern(t) }
+func TestNames(t *testing.T)    { repotest.Names(t, "README.md", "docs/practices.md") }
+func TestParams(t *testing.T)   { repotest.Params(t) }
+func TestShown(t *testing.T)    { repotest.Shown(t, unshown) }
+func TestStyle(t *testing.T)    { repotest.Style(t, "README.md", "docs/practices.md") }
 ```
 
 Each failure names its fix:
@@ -139,15 +140,15 @@ Each failure names its fix:
 ```text
 $ go test .
 --- FAIL: TestGuide (0.00s)
-    style_test.go:16: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
+    style_test.go:17: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
 --- FAIL: TestHealth (0.10s)
-    style_test.go:17: go tool health's scores differ (-held +got):
+    style_test.go:18: go tool health's scores differ (-held +got):
           map[string]string{
         + 	"order/order.go": "8",
           }
 ...
 --- FAIL: TestLinks (0.00s)
-    style_test.go:18: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+    style_test.go:19: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 ...
 ```
 
@@ -159,6 +160,14 @@ the words of a file that every Claude Code session loads, such as `CLAUDE.md`.
 that nothing reaches, or on a parameter or result that no call needs. Where `go.mod` lacks a tool, the failure names
 the `go get -tool` command that adds it. In a module that others import, `repotest.Dead` also lists a func that only
 they call, until a test or an Example calls it.
+
+A root test of your own runs the go command with `repotest.Go`. `repotest.Commands` fails on one that runs it through
+`os/exec`. It reads the root's tests alone:
+
+```go
+out, err := repotest.Go(t, "list", "./...")
+claim.Must(t, err)
+```
 
 `arch_test.go` is for the rules that only your project has, such as which package may import which. It starts with one
 check, `repotest.Outside`, which fails on an import of a module that the table does not list for the package. So someone

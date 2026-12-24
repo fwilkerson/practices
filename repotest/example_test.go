@@ -53,6 +53,15 @@ func Example() {
 	// the package doc says "at most 3 lines", which the code no longer holds. Change the doc and its row together.
 }
 
+// ExampleGo asks the go command for the name of a package. A test passes its own t, and calls claim.Must on err.
+func ExampleGo() {
+	name, err := repotest.Go(report{}, "list", "-f", "{{.Name}}", "../claim")
+	fmt.Print(name, err)
+	// Output:
+	// claim
+	// <nil>
+}
+
 func (report) Error(args ...any)                 { fmt.Println(args...) }
 func (report) Errorf(format string, args ...any) { fmt.Printf(format+"\n", args...) }
 func (report) Fatal(args ...any)                 { fmt.Println(args...) }

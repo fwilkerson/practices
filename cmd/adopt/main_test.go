@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -67,8 +68,8 @@ func TestAdoptKeeps(t *testing.T) {
 		"CLAUDE.md":         "# Shop\n\nOurs.\n",
 		"README.md":         "# Shop\n\nOurs.\n",
 		"docs/practices.md": "# Practices\n\nOurs.\n",
-		"rules_test.go": strings.ReplaceAll(fmt.Sprintf(testSource, "shop"),
-			"func TestModern(t *testing.T) { repotest.Modern(t) }\n", ""),
+		"rules_test.go": regexp.MustCompile("func TestModern.*\n").
+			ReplaceAllString(fmt.Sprintf(testSource, "shop"), ""),
 	}
 	root := scratch(t, kept)
 	want := "wrote docs/guide.md\n" +

@@ -9,15 +9,14 @@ import (
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/repotest"
 )
 
 func TestReaders(t *testing.T) {
 	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "readers")
-	out, err := exec.Command("go", "build", "-o", bin, ".kiln/monitors/rework/lib/readers.go").CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	_, err := repotest.Go(t, "build", "-o", bin, ".kiln/monitors/rework/lib/readers.go")
+	claim.Must(t, err)
 
 	for name, tt := range map[string]struct {
 		replies [3]string

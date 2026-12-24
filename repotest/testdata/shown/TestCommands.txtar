@@ -1,0 +1,4 @@
+TestCommands shows each state below. go test writes this file again on each run.
+-- two go commands started through os/exec --
+arch_test.go:9: go test cannot see what this go command reads, and may repeat an old pass. Start it with repotest.Go, which also passes on -trimpath.
+arch_test.go:10: go test cannot see what this go command reads, and may repeat an old pass. Start it with repotest.Go, which also passes on -trimpath.

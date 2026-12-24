@@ -1,6 +1,6 @@
 TestBrokenModule shows each state below. go test writes this file again on each run.
 -- a go.mod that go refuses --
-go list: exit status 1
+go list -json=ImportPath,Module,Imports,TestImports,XTestImports ./...: exit status 1
 go: errors parsing go.mod:
 go.mod:1: unknown directive: modul
 

@@ -9,6 +9,8 @@ import (
 	"github.com/fwilkerson/practices/repotest"
 )
 
+func TestCommands(t *testing.T) { repotest.Commands(t) }
+
 func TestDead(t *testing.T) { repotest.Dead(t) }
 
 // TestFetch fails on a file that go get refuses, such as one whose name holds a quote. A project then cannot

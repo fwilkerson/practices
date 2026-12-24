@@ -2,11 +2,11 @@ package practices_test
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/repotest"
 )
 
 // commented holds each kind of comment that the rework monitor's lib/uncomment.go keeps, and each that it deletes.
@@ -69,10 +69,8 @@ func TestUncomment(t *testing.T) {
 	claim.Must(t, os.WriteFile(filepath.Join(dir, "sqlc.go"), []byte(generated), 0o644))
 	claim.Must(t, os.WriteFile(filepath.Join(dir, "_draft.go"), []byte(commented), 0o644))
 
-	out, err := exec.Command("go", "run", ".kiln/monitors/rework/lib/uncomment.go", dir).CombinedOutput()
-	if err != nil {
-		t.Fatalf("uncomment: %v\n%s", err, out)
-	}
+	_, err := repotest.Go(t, "run", ".kiln/monitors/rework/lib/uncomment.go", dir)
+	claim.Must(t, err)
 
 	got := map[string]string{}
 	for name := range want {

@@ -35,15 +35,16 @@ var held = map[string]string{}
 // unshown is the count of messages in each file that no capture holds. Each stays until a test shows them.
 var unshown = map[string]int{}
 
-func TestDead(t *testing.T)   { repotest.Dead(t) }
-func TestGuide(t *testing.T)  { repotest.Guide(t, "docs/guide.md") }
-func TestHealth(t *testing.T) { repotest.Health(t, held) }
-func TestLinks(t *testing.T)  { repotest.Links(t, "README.md", "docs/practices.md") }
-func TestModern(t *testing.T) { repotest.Modern(t) }
-func TestNames(t *testing.T)  { repotest.Names(t, "README.md", "docs/practices.md") }
-func TestParams(t *testing.T) { repotest.Params(t) }
-func TestShown(t *testing.T)  { repotest.Shown(t, unshown) }
-func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "docs/practices.md") }
+func TestCommands(t *testing.T) { repotest.Commands(t) }
+func TestDead(t *testing.T)     { repotest.Dead(t) }
+func TestGuide(t *testing.T)    { repotest.Guide(t, "docs/guide.md") }
+func TestHealth(t *testing.T)   { repotest.Health(t, held) }
+func TestLinks(t *testing.T)    { repotest.Links(t, "README.md", "docs/practices.md") }
+func TestModern(t *testing.T)   { repotest.Modern(t) }
+func TestNames(t *testing.T)    { repotest.Names(t, "README.md", "docs/practices.md") }
+func TestParams(t *testing.T)   { repotest.Params(t) }
+func TestShown(t *testing.T)    { repotest.Shown(t, unshown) }
+func TestStyle(t *testing.T)    { repotest.Style(t, "README.md", "docs/practices.md") }
 `
 
 // archFile is the root test that the project adds its own rules to.

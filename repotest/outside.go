@@ -38,10 +38,10 @@ type goPackage struct {
 // test runs on a Mac.
 func Outside(t testing.TB, outside map[string][]string) {
 	t.Helper()
-	packages, err := goList("./...")
+	packages, err := goList(t, "./...")
 	claim.Must(t, err)
 
-	deps, err := goList("-deps", "-test", "./...")
+	deps, err := goList(t, "-deps", "-test", "./...")
 	claim.Must(t, err)
 
 	modules := map[string]string{}
@@ -69,11 +69,11 @@ func Outside(t testing.TB, outside map[string][]string) {
 	}
 }
 
-func goList(args ...string) ([]goPackage, error) {
+func goList(t testing.TB, args ...string) ([]goPackage, error) {
 	args = append([]string{"list", "-json=ImportPath,Module,Imports,TestImports,XTestImports"}, args...)
-	out, stderr, err := runGo(args...)
+	out, err := Go(t, args...)
 	if err != nil {
-		return nil, fmt.Errorf("go list: %w\n%s", err, stderr)
+		return nil, err
 	}
 
 	var packages []goPackage

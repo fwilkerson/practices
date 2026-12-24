@@ -24,7 +24,7 @@ const shownTest = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"" + practicesM
 type recorder struct {
 	testing.TB
 
-	lines []string
+	lines, logs []string
 }
 
 // TestBrokenModule runs the two checks that go list reads the module for, on a go.mod that go refuses.
@@ -40,19 +40,15 @@ func TestBrokenModule(t *testing.T) {
 	capture.Text(t, "a go.mod that go refuses", strings.Join(got, "\n"))
 }
 
-// TestCachedPass runs a module's root test before and after an edit that go tool health would find. go test must not
-// answer the second run from its cache.
+// TestCachedPass runs a module's root tests before and after each of two edits that a go command would find. One edits
+// a package, and one a script that a go command names. go test must not answer from its cache after either.
 func TestCachedPass(t *testing.T) {
 	root := newModule(t)
 	write(t, root, "style_test.go", "package shop\n\nimport (\n\t\"testing\"\n\n"+
 		"\t\""+practicesModule+"/repotest\"\n)\n\n"+
-		"func TestHealth(t *testing.T) { repotest.Health(t, nil) }\n")
-	write(t, root, "order/order.go", "package order\n\nfunc Total(a int) int { return a }\n")
-	// go test caches no result that read a file changed in the last two seconds.
-	hourAgo := time.Now().Add(-time.Hour)
-	claim.Must(t, filepath.WalkDir(root, func(path string, _ fs.DirEntry, _ error) error {
-		return os.Chtimes(path, hourAgo, hourAgo)
-	}))
+		"func TestHealth(t *testing.T) { repotest.Health(t, nil) }\n\n"+
+		"func TestScript(t *testing.T) {\n\tif _, err := repotest.Go(t, \"vet\", \".lib/x.go\"); err != nil {\n"+
+		"\t\tt.Error(err)\n\t}\n}\n")
 
 	goTest := func() (string, error) {
 		cmd := exec.Command("go", "test", ".")
@@ -61,16 +57,32 @@ func TestCachedPass(t *testing.T) {
 		return string(out), err
 	}
 
-	for range 2 {
-		if out, err := goTest(); err != nil {
-			t.Fatalf("go test on clean code: %v\n%s", err, out)
-		}
+	edits := []struct{ path, clean, broken, fails string }{
+		{"order/order.go", "package order\n\nfunc Total(a int) int { return a }\n",
+			"package order\n\nfunc Total(a, b, c, d, e int) int { return a + b + c + d + e }\n", "TestHealth"},
+		{".lib/x.go", "package main\n\nfunc main() {}\n", "package main\n\nfunc main() { x }\n", "TestScript"},
 	}
+	for _, edit := range edits {
+		for _, e := range edits {
+			write(t, root, e.path, e.clean)
+		}
 
-	write(t, root, "order/order.go",
-		"package order\n\nfunc Total(a, b, c, d, e int) int { return a + b + c + d + e }\n")
-	if out, err := goTest(); err == nil {
-		t.Errorf("go test passed after an edit that Health refuses:\n%s", out)
+		// go test caches no result that read a file changed in the last two seconds.
+		hourAgo := time.Now().Add(-time.Hour)
+		claim.Must(t, filepath.WalkDir(root, func(path string, _ fs.DirEntry, _ error) error {
+			return os.Chtimes(path, hourAgo, hourAgo)
+		}))
+
+		for range 2 {
+			if out, err := goTest(); err != nil {
+				t.Fatalf("go test on clean code: %v\n%s", err, out)
+			}
+		}
+
+		write(t, root, edit.path, edit.broken)
+		if out, err := goTest(); err == nil || !strings.Contains(out, "FAIL: "+edit.fails) {
+			t.Errorf("go test = %v after an edit of %s, want %s to fail:\n%s", err, edit.path, edit.fails, out)
+		}
 	}
 }
 
@@ -375,6 +387,11 @@ func (r *recorder) Fatal(args ...any) {
 func (r *recorder) Fatalf(format string, args ...any) { r.Fatal(fmt.Sprintf(format, args...)) }
 
 func (*recorder) Helper() {}
+
+// Logf keeps a log apart from the failures.
+func (r *recorder) Logf(format string, args ...any) {
+	r.logs = append(r.logs, fmt.Sprintf(format, args...))
+}
 
 // captures returns the content of each capture of the package order, by path.
 func captures(t *testing.T) map[string]string {
