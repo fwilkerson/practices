@@ -15,15 +15,17 @@ file, read `.kiln/agents/build.md` "How this project checks its work", which hol
 - No test file: the bug's tests judge your fix, and kiln refuses your change to one.
 - Each doc that describes what your fix changes: a doc comment, a package doc, the README, or another doc the project
   keeps. A doc the fix leaves as it was goes stale.
-- The bug's file: delete it. Change no other file under `bugs/`.
+- The bug's file: delete it. Delete another bug's file too where your fix does all that bug asks for, and a test you
+  name holds each part. A fixed bug's file left behind stops the monitor, since no test of that bug can fail. Change
+  nothing else under `bugs/`.
 
 ## When a test is wrong
 
 kiln's contract says how to send a test back to the verify session, with `cannot hold:`. Keep your fix, and send back:
 
 - The bug's test, where it checks what the bug's file does not say, so no right fix passes it.
-- An old test that fails after your fix, where the bug's file says that its behavior changes. For an acceptance test, the
-  bug's file must name it.
+- An old test that fails after your fix, where the bug's file says that its behavior changes. For an acceptance test,
+  the bug's file must name it.
 
 ## When to ask for the developer
 
@@ -35,4 +37,4 @@ kiln's contract says how to send a test back to the verify session, with `cannot
 ## Your last reply
 
 Give the bug's file, its cause in two sentences, and each file you changed in one line. Then say what you found at each
-second place the bug named.
+second place the bug named. Name each other bug's file you deleted, and the test that holds each thing it asks for.
