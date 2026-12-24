@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices/capture"
@@ -94,7 +95,7 @@ var apple = next()
 // that holds the same declarations and passes its own tests.
 func TestOrderThisModule(t *testing.T) {
 	dir := t.TempDir()
-	claim.Must(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", ".."))))
+	copyModule(t, dir)
 	before := map[string][]string{}
 	claim.Must(t, style.Walk(dir, func(path string, src []byte) error {
 		before[path] = declarations(t, src)
@@ -122,6 +123,31 @@ func TestOrderThisModule(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("go %s: %v\n%s", args[0], err, out)
 		}
+	}
+}
+
+// copyModule copies this module to dir, without .git. go test runs a test again when a directory that the test listed
+// changes, and each git command changes the time of .git. So ls lists the root, which go test does not see.
+func copyModule(t *testing.T, dir string) {
+	t.Helper()
+	root := filepath.Join("..", "..")
+	names, err := exec.Command("ls", "-A", root).Output()
+	claim.Must(t, err)
+	for name := range strings.FieldsSeq(string(names)) {
+		if name == ".git" {
+			continue
+		}
+
+		from, to := filepath.Join(root, name), filepath.Join(dir, name)
+		info, err := os.Stat(from)
+		claim.Must(t, err)
+		if info.IsDir() {
+			claim.Must(t, os.CopyFS(to, os.DirFS(from)))
+			continue
+		}
+
+		src, err := os.ReadFile(from)
+		claim.Must(t, err, os.WriteFile(to, src, 0o644))
 	}
 }
 

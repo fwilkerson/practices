@@ -54,6 +54,20 @@ func TestGoFiles(t *testing.T) {
 	}))
 }
 
+// TestListsRoot fails where a package's test lists the repository's root, such as with os.DirFS. The list holds .git,
+// and each git command changes the time of .git, so go test would run the package again.
+func TestListsRoot(t *testing.T) {
+	list := regexp.MustCompile(`os\.(DirFS|ReadDir)\(.*"\.\.|WalkDir\(.*"\.\.`)
+	claim.Must(t, style.Walk(".", func(path string, src []byte) error {
+		if list.Match(src) {
+			t.Errorf("%s lists the repository's root, .git included, so each git command runs its tests again. "+
+				"List the root as copyModule in cmd/style does.", path)
+		}
+
+		return nil
+	}))
+}
+
 func TestOutside(t *testing.T) { repotest.Outside(t, outside) }
 
 func TestPositions(t *testing.T) {
