@@ -167,7 +167,7 @@
       "      \"type\": \"boolean\"",
       "    },",
       "    \"writablePathCommands\": {",
-      "      \"description\": \"writablePathCommands lists shell commands that print paths, such as [\\\"go env GOCACHE GOMODCACHE\\\"]. A session's shell commands may write to each printed path, as well as to the session's checkout and $TMPDIR. Claude Code's sandbox still refuses a write under a printed path to some files that run code, such as a git hook or .zshrc. kiln runs each listed command with sh -c. kiln reads each word that the command prints as one absolute path. No session starts while a listed command fails, or prints a path that is not absolute. A printed path that holds the checkout, kiln's cache or the home directory, even by a link, stops a session too. Absent, kiln adds no path to those that Claude Code's sandbox allows on its own.\",",
+      "      \"description\": \"writablePathCommands lists shell commands that print paths, such as [\\\"go env GOCACHE GOMODCACHE\\\"]. A session's shell commands may write to each printed path, as well as to the session's checkout, $KILN_SCRATCH and $TMPDIR. Claude Code's sandbox still refuses a write under a printed path to some files that run code, such as a git hook or .zshrc. kiln runs each listed command with sh -c. kiln reads each word that the command prints as one absolute path. No session starts while a listed command fails, or prints a path that is not absolute. A printed path that holds the checkout, kiln's cache or the home directory, even by a link, stops a session too. Absent, kiln adds no path to those that Claude Code's sandbox allows on its own.\",",
       "      \"type\": \"array\",",
       "      \"items\": {",
       "        \"type\": \"string\"",
