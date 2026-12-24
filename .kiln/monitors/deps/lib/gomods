@@ -1,0 +1,30 @@
+#!/bin/sh
+# gomods prints the path of each go.mod that the deps monitor reads, one a line: the one at the checkout's top, then
+# each below it that git tracks and that has a tool directive. The directive is what says that a file pins a tool.
+#
+# It leaves out a go.mod below the top that go cannot parse, or whose tools go cannot list. It adds a line that says so
+# to the file $1, for the check to ask the developer. A file go cannot parse may pin a tool, so each such file counts.
+# It runs at the checkout's top.
+set -eu
+
+asks=$1
+lib=$(cd "$(dirname "$0")" && pwd)
+top=$(pwd)
+err=$(mktemp "${TMPDIR:-/tmp}/deps.XXXXXX")
+trap 'rm -f "$err"' EXIT
+
+echo go.mod
+git -c core.quotePath=false ls-files -- '*/go.mod' | while IFS= read -r file; do
+  if ! mod=$(go mod edit -json "$file" 2>"$err"); then
+    echo "go cannot read $file: $(sh "$lib/fault" "$top" <"$err")" >>"$asks"
+    continue
+  fi
+
+  [ "$(printf '%s\n' "$mod" | jq '.Tool | length')" -gt 0 ] || continue
+  if ! held=$(cd "$(dirname "$file")" && sh "$lib/holders" 2>"$err") || [ -z "$held" ]; then
+    echo "go cannot list the tools of $file: $(sh "$lib/fault" "$top" <"$err")" >>"$asks"
+    continue
+  fi
+
+  printf '%s\n' "$file"
+done

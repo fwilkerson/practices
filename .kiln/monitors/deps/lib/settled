@@ -1,0 +1,46 @@
+#!/bin/sh
+# settled reads what lib/called prints of the go.mod in the working directory, on stdin, and $1, what lib/updates prints
+# of it. It prints one JSON object, which says what settles each vulnerability:
+#
+#   require  a version for each module to raise: the highest that one of its vulnerabilities needs, with the day it was
+#            released. young is whether it is under 7 days old. The developer then accepts the fix.
+#   fixed    each vulnerability that a version of require fixes
+#   unfixed  each that no version go.mod can require fixes, which the developer settles
+#
+# A vulnerability needs its fixed version. Where that is under 7 days old, or go.mod cannot require it, the module's
+# update serves, if it is no lower. go.mod cannot require a version that it excludes or replaces, or one that needs a
+# newer Go than the one that runs. Nor can it raise Go itself, or its own module.
+set -eu
+lib=$(dirname "$0")
+
+called=$(cat)
+mod=$(go mod edit -json)
+wanted=$(printf '%s\n' "$called" | jq -r --argjson mod "$mod" '
+  map(select(.fixed and (.module | IN("stdlib", "toolchain", $mod.Module.Path) | not)) | "\(.module)@\(.fixed)")
+  | unique[]')
+# A version that go cannot list has no known age, so it counts as young.
+released=$(for release in $wanted; do
+  sh "$lib/released" "$release" 2>/dev/null || echo "${release%@*} ${release##*@} - -"
+done)
+
+printf '%s\n' "$called" | jq -c -L "$lib" --argjson mod "$mod" --arg updates "$1" --arg released "$released" \
+  --arg cutoff "$(sh "$lib/cutoff")" --arg running "$(go env GOVERSION)" 'include "versions";
+  def rows: split("\n") | map(select(. != "") | split(" "));
+  ($updates | rows | map({key: .[0], value: {take: .[2], day: .[3], young: false}}) | from_entries) as $update
+  | ($released | rows | map({key: "\(.[0])@\(.[1])", value: {time: .[2], go: .[3]}}) | from_entries) as $release
+  # requirable is whether go.mod can require the fixed version of a vulnerability.
+  | def requirable:
+      . as $v | $release["\(.module)@\(.fixed)"] as $r
+      | $r != null and ($r.go | gokey) <= ($running | gokey)
+        and ([$mod.Exclude[]? | .Path == $v.module and .Version == $v.fixed] | any | not)
+        and ([$mod.Replace[]?.Old | .Path == $v.module and (.Version // $v.fixed) == $v.fixed] | any | not);
+  map(. as $v | $release["\(.module)@\(.fixed)"] as $r | $update[.module] as $u
+    | (requirable and $r.time != "-" and $r.time <= $cutoff) as $old
+    | . + if $old then {take: .fixed, day: $r.time[:10], young: false}
+      elif .fixed and $u and ($u.take | key) >= (.fixed | key) then $u
+      elif requirable then {take: .fixed, day: (if $r.time == "-" then null else $r.time[:10] end), young: true}
+      else {} end)
+  | (map(select(.take)) | group_by(.module) | map(max_by(.take | key) | {module, at, take, day, young})) as $require
+  | def met: . as $v | .fixed and ($require | any(.module == $v.module and (.take | key) >= ($v.fixed | key)));
+  {require: $require, fixed: map(select(met) | {id, module, at, fixed, summary}),
+   unfixed: map(select(met | not) | {id, module})}'

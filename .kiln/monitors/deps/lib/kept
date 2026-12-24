@@ -1,0 +1,99 @@
+#!/bin/sh
+# kept is the check of the deps monitor in the gate of its fix. It asks for a fix while the fix lacks what the first
+# check found, in a go.mod the monitor reads at the commit in $KILN_BASE, where the fix left main:
+#
+#   - The build selects less than a version the check named to fix a vulnerability, after any replace. A module that is
+#     no longer in the build lacks nothing.
+#   - The go.mod holds a replace that main's lacks, or lacks a tool that main's pins.
+#   - go cannot list the packages, as when a requirement they need is gone. A fault that go finds at main too, such as
+#     an embedded file that git ignores, is not the fix's.
+#
+# It looks for no update that came of age since, and scans nothing. Its last line is the JSON object kiln reads.
+set -eu
+
+lib=$(cd "$(dirname "$0")" && pwd)
+top=$(pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/deps.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+: >"$work/lacks"
+
+lacks() { echo "$1" >>"$work/lacks"; }
+fault() { sh "$lib/fault" "$top" <"$work/err"; }
+
+# unlisted prints why go cannot list the packages $2 in the directory $1/$dir, and nothing when it can. It names each
+# file from the tree's top, $1.
+unlisted() {
+  if ! (cd "$1/$dir" && go list -mod=readonly -deps "$2") >/dev/null 2>"$work/err"; then
+    # go stops at the first package at fault, but -e has it print the error of each.
+    (cd "$1/$dir" && go list -mod=readonly -e -deps -f '{{with .Error}}{{.}}{{end}}' "$2") \
+      >>"$work/err" 2>/dev/null || true
+    sed -e "s|$1/||g" -e "s|$(cd "$1" && pwd -P)/||g" -e '/^go: downloading /d' "$work/err"
+  fi
+}
+
+# main_tree writes main's files into a directory of their own, once.
+main_tree() {
+  [ ! -d "$work/main" ] || return 0
+  mkdir "$work/main"
+  git archive "$KILN_BASE" | tar -x -C "$work/main"
+}
+
+# new_lines prints each line of the file $2 that the file $1 lacks. A line that only moved in its source is not new.
+new_lines() {
+  awk '{ said = $0; gsub(/:[0-9]+:[0-9]+:/, ":", said) }
+    FILENAME == ARGV[1] { old[said] = 1; next }
+    !old[said]' "$1" "$2"
+}
+
+git -c core.quotePath=false ls-tree -r --name-only "$KILN_BASE" | grep -E '(^|/)go\.mod$' >"$work/gomods" || true
+while IFS= read -r file; do
+  dir=$(dirname "$file")
+  git show "$KILN_BASE:$file" >"$work/go.mod"
+  was=$(go mod edit -json "$work/go.mod" 2>/dev/null) || continue
+  if [ "$file" != go.mod ] && [ "$(printf '%s\n' "$was" | jq '.Tool | length')" -eq 0 ]; then
+    continue
+  fi
+
+  if ! is=$(go mod edit -json "$file" 2>"$work/err"); then
+    lacks "go cannot read $file: $(fault)"
+    continue
+  fi
+
+  printf '%s\n' "$is" | jq -r --argjson was "$was" --arg file "$file" '
+    (($was.Tool // []) - (.Tool // []) | .[] | "\($file) lacks the tool \(.Path), which main pins"),
+    ((.Replace // []) - ($was.Replace // []) | .[] | "\($file) replaces \(.Old.Path), which main does not")
+    ' >>"$work/lacks"
+
+  sh "$lib/named" "$file" >"$work/named"
+  while read -r module version; do
+    if ! listed=$(cd "$dir" && go list -mod=readonly -m -json "$module" 2>"$work/err"); then
+      grep -q 'not a known dependency' "$work/err" || lacks "go cannot list $module in $file: $(fault)"
+      continue
+    fi
+
+    printf '%s\n' "$listed" | jq -r -L "$lib" --arg file "$file" --arg version "$version" 'include "versions";
+      (.Replace // .).Version as $at | select($at == null or ($at | key) < ($version | key))
+      | "\($file) selects \(.Path) \($at // "from a directory"), and the check named \($version)"' >>"$work/lacks"
+  done <"$work/named"
+
+  packages=tool
+  [ "$file" != go.mod ] || packages=./...
+  unlisted "$top" "$packages" >"$work/fix"
+  if [ -s "$work/fix" ]; then
+    main_tree
+    unlisted "$work/main" "$packages" >"$work/base"
+    new_lines "$work/base" "$work/fix" >"$work/err"
+    [ ! -s "$work/err" ] || lacks "go cannot list the packages of $file: $(fault)"
+  fi
+done <"$work/gomods"
+
+if [ ! -s "$work/lacks" ]; then
+  echo '{"fix": false, "summary": "the fix holds each version the check named"}'
+  exit 0
+fi
+
+echo "The fix lacks what the check found:"
+echo
+sed 's/^/  /' "$work/lacks"
+echo
+jq -cR -n '{fix: true, summary: "the fix lacks what the check found: \(input)"}' "$work/lacks"

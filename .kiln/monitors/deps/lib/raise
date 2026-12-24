@@ -1,0 +1,66 @@
+#!/bin/sh
+# raise requires each version the check named for the go.mod $1, as lib/named prints them, then each update that
+# lib/updates finds there. It tidies go.mod and go.sum once it changed them, and vendors the modules again where that
+# directory vendors them. It runs at the checkout's top.
+#
+# An update can add a module that has an update of its own, so it searches again until it finds none. When go get
+# refuses the versions together, such as two that conflict, it tries fewer. It skips each version go get refuses alone,
+# or that a pass left unrequired. It never requires a version below the one the build selects, which would lower each
+# module that needs the higher one. It exits non-zero once done, with a line that names each it skipped.
+set -eu
+
+file=$1
+lib=$(cd "$(dirname "$0")" && pwd)
+only=tools
+[ "$file" != go.mod ] || only=
+named=$(sh "$lib/named" "$file" | awk '{ print $1 "@" $2 }')
+cd "$(dirname "$file")"
+
+# lacks is whether the build selects less than the version $1 names, as path@version.
+lacks() {
+  go list -mod=readonly -m -json "${1%@*}" |
+    jq -e -L "$lib" --arg version "${1##*@}" 'include "versions"; (.Version | key) < ($version | key)' >/dev/null
+}
+
+skipped=
+last=
+if [ -n "$named" ]; then
+  # shellcheck disable=SC2086 # each version is one argument.
+  if ! go get $named; then
+    for version in $named; do
+      ! lacks "$version" || go get "$version" || skipped="$skipped $version"
+    done
+  fi
+
+  go mod tidy
+fi
+
+updates=$(sh "$lib/updates" $only)
+while :; do
+  todo=$(printf '%s\n' "$updates" | awk -v skipped="$skipped" '
+    BEGIN { split(skipped, s, " "); for (i in s) skip[s[i]] = 1 }
+    NF && !skip[$1 "@" $3] { print $1 "@" $3 }')
+  [ -n "$todo" ] || break
+
+  # A pass that changed nothing would repeat forever.
+  if [ "$updates|$skipped" = "$last" ]; then
+    skipped="$skipped $(printf '%s\n' "$todo" | tr '\n' ' ')"
+    break
+  fi
+
+  last="$updates|$skipped"
+  # shellcheck disable=SC2086 # each update is one argument.
+  if ! go get $todo; then
+    first=$(printf '%s\n' "$todo" | head -n 1)
+    go get "$first" || skipped="$skipped $first"
+  fi
+
+  go mod tidy
+  updates=$(sh "$lib/updates" $only)
+done
+
+[ -z "$named$last" ] || [ ! -d vendor ] || go mod vendor
+if [ -n "$skipped" ]; then
+  echo "$file still lacks these versions, which go get refused:$skipped"
+  exit 1
+fi

@@ -1,0 +1,9 @@
+#!/bin/sh
+# holders prints the module of each tool that the go.mod of the working directory pins, one a line, sorted. It exits
+# non-zero when go cannot list them. It prints nothing, and exits zero, where go matches no tool, as when a go.work
+# leaves the directory out. go's warning is then on stderr.
+set -eu
+export LC_ALL=C
+
+held=$(go list -mod=readonly -f '{{with .Module}}{{.Path}}{{end}}' tool)
+printf '%s\n' "$held" | sort -u | sed '/^$/d'

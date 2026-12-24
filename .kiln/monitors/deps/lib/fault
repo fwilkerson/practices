@@ -1,0 +1,16 @@
+#!/bin/sh
+# fault prints the first line of its stdin that states a fault, from the output of a go command that failed. It passes
+# over the lines go and govulncheck print above the fault, such as a download. It names each file from the
+# checkout's top, $1.
+set -eu
+
+top=$1 awk '
+  /^[ \t]*$/ || /^go: (downloading|finding|extracting|upgraded|added) / || /^go: errors parsing .*:$/ ||
+    /^govulncheck: loading packages:[ \t]*$/ || /^There are errors with the provided package patterns:$/ { next }
+  {
+    while (i = index($0, ENVIRON["top"] "/")) $0 = substr($0, 1, i - 1) substr($0, i + length(ENVIRON["top"]) + 1)
+    print
+    found = 1
+    exit
+  }
+  END { if (!found) print "it printed no error" }'

@@ -1,0 +1,9 @@
+#!/bin/sh
+# named prints each module and version that the check named to fix a vulnerability in the go.mod $1, one a line. It reads
+# them from what the check printed, as lib/report.jq writes it, in the file kiln names in $KILN_FOUND. It prints none
+# when $KILN_FOUND is unset.
+set -eu
+
+file=$1 awk '
+  /^([^ ].*\/)?go\.mod:$/ { here = $0 == ENVIRON["file"] ":" }
+  /^  require / && here { sub(/,$/, "", $3); print $2, $3 }' "${KILN_FOUND:-/dev/null}"

@@ -1,0 +1,22 @@
+#!/bin/sh
+# released prints a line for each release its arguments name, such as example.com/lib@v1.1.0. The line holds the
+# module's path, the version, when it was released, and the go line of its go.mod. "-" stands for a time or a go line
+# that the release lacks.
+#
+# A release's time is the one the module proxy reports: the time of its commit. So a version tagged today on a commit 7
+# days old counts as 7 days old. It exits non-zero when go cannot list a release.
+set -eu
+
+# -mod=readonly reads go.mod, even where the project vendors its modules, and never writes it.
+listed=$(go list -mod=readonly -m -f \
+  '{{.Path}} {{.Version}} {{with .Time}}{{.UTC.Format "2006-01-02T15:04:05Z"}}{{else}}-{{end}} {{.GoMod}}' "$@")
+printf '%s\n' "$listed" | awk '{
+  gomod = $0
+  sub(/^[^ ]+ [^ ]+ [^ ]+ ?/, "", gomod)
+  needs = "-"
+  while (needs == "-" && gomod != "" && (getline line < gomod) > 0) {
+    if (line ~ /^go [0-9]/) { split(line, f, " "); needs = f[2] }
+  }
+  if (gomod != "") close(gomod)
+  print $1, $2, ($3 ~ /^0001-/ ? "-" : $3), needs
+}'

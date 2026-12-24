@@ -1,41 +1,62 @@
 #!/bin/sh
-# The check of the deps monitor, for a Go project. It asks for a fix while a module go.mod requires has an update, a
-# release at least 7 days old, as lib/updates says. It prints each update, for the monitor's agent. Its last line is the
-# JSON object kiln reads.
+# The check of the deps monitor, for a Go project. It reads each go.mod that lib/gomods prints: the one at the
+# checkout's top, and each below it that pins a tool. It asks for a fix while a module there has an update, a release at
+# least 7 days old, as lib/updates says. It asks for one too while the code calls a function with a known vulnerability
+# that a version fixes, as lib/called and lib/settled say. That fix waits for kiln accept when it needs a release under 7
+# days old. It prints each update and each vulnerability, for the monitor's agent. Its last line is the JSON object kiln
+# reads.
 #
-# The check's output and summary also name each deprecated module that go.mod requires directly, as lib/deprecated
-# says. A deprecation alone starts no fix, since the module that replaces it is the developer's choice.
+# It asks the developer about what no fix settles: a vulnerability that no version fixes, a go.mod that pins no
+# govulncheck, a scan that failed, and a go.mod below the top that go cannot read. None of them stops the rest.
 #
-# monitor.json keeps it out of the fix's gate. A release that came of age while the fix waited for kiln accept would
-# fail the fix's landing. It couldn't run when go cannot reach the module proxy, so kiln runs it again next time.
+# The check's output and summary also name each deprecated module, as lib/deprecated says. A deprecation alone starts no
+# fix, since the module that replaces it is the developer's choice.
+#
+# In the fix's gate, where kiln sets $KILN_FOUND, lib/kept takes its place. The check couldn't run when go cannot read
+# the go.mod at the top, or reach the module proxy for it, so kiln runs it again next time.
 set -eu
 
-dir=$(dirname "$0")
-updates=$(sh "$dir/lib/updates")
-deprecated=$(sh "$dir/lib/deprecated")
-count=$(printf '%s\n' "$updates" | grep -c . || true)
-noun=updates
-[ "$count" -ne 1 ] || noun=update
+lib=$(cd "$(dirname "$0")" && pwd)/lib
+[ -z "${KILN_FOUND:-}" ] || exec sh "$lib/kept"
 
-if [ "$count" -eq 0 ]; then
-  summary="no module go.mod requires has an update at least 7 days old"
-else
-  echo "The monitor's command requires each update below, a release at least 7 days old, then tidies go.mod:"
-  echo
-  printf '%s\n' "$updates" |
-    awk '{ printf "  %s %s => %s, released %s%s\n", $1, $2, $3, $4, ($5 == "-" ? "" : ", raises go to " $5) }'
-  echo
-  summary="$count $noun at least 7 days old"
-fi
+top=$(pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/deps.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+: >"$work/found"
+: >"$work/pins"
+: >"$work/scans"
+: >"$work/files"
 
-if [ -n "$deprecated" ]; then
-  echo "Each module below is deprecated. The developer chooses its replacement, so the fix keeps it:"
-  echo
-  printf '%s\n' "$deprecated" | awk '{ path = $1; $1 = ""; printf "  %s:%s\n", path, $0 }'
-  echo
-  summary="$summary; $(printf '%s\n' "$deprecated" |
-    awk '{ path = $1; $1 = ""; printf "%s%s is deprecated:%s", sep, path, $0; sep = "; " }')"
-fi
+fault() { sh "$lib/fault" "$top" <"$work/err"; }
 
-jq -cn --argjson fix "$([ "$count" -eq 0 ] && echo false || echo true)" --arg summary "$summary" \
-  '{fix: $fix, summary: $summary}'
+mod=$(go mod edit -json)
+pinned=$(printf '%s\n' "$mod" | jq 'any(.Tool[]?.Path; endswith("/govulncheck"))')
+[ "$pinned" = true ] || echo "go.mod pins no govulncheck, so nothing looks for vulnerabilities: pin it with" \
+  "go get -tool golang.org/x/vuln/cmd/govulncheck" >"$work/pins"
+
+sh "$lib/gomods" "$work/files" >"$work/gomods"
+while IFS= read -r file; do
+  dir=$(dirname "$file")
+  if [ "$file" = go.mod ]; then
+    updates=$(sh "$lib/updates")
+    deprecated=$(sh "$lib/deprecated")
+  elif ! { updates=$(cd "$dir" && sh "$lib/updates" tools) && deprecated=$(cd "$dir" && sh "$lib/deprecated"); } \
+    2>"$work/err"; then
+    echo "go cannot list the modules of $file: $(fault)" >>"$work/files"
+    continue
+  fi
+
+  called='[]'
+  if [ "$pinned" = true ] && ! called=$(sh "$lib/called" "$file" 2>"$work/err"); then
+    where=$dir
+    [ "$dir" != . ] || where="the checkout's top"
+    echo "govulncheck could not scan $where: $(fault)" >>"$work/scans"
+    called='[]'
+  fi
+
+  settled=$(cd "$dir" && printf '%s\n' "$called" | sh "$lib/settled" "$updates")
+  printf '%s\n' "$settled" | jq -c --arg file "$file" --arg updates "$updates" --arg deprecated "$deprecated" \
+    '. + {file: $file, updates: $updates, deprecated: $deprecated}' >>"$work/found"
+done <"$work/gomods"
+
+jq -rs --arg asks "$(cat "$work/pins" "$work/scans" "$work/files")" -f "$lib/report.jq" "$work/found"

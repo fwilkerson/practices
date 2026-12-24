@@ -1,0 +1,26 @@
+#!/bin/sh
+# called prints each known vulnerability that the code of the go.mod $1 calls, as one JSON array, sorted by ID. Each is
+# an object with the vulnerability's id and summary, the module, the version the build selects, as at, and the version
+# that fixes it, as fixed. A version govulncheck leaves out is null. The module stdlib is Go's standard library, and
+# toolchain the go command.
+#
+# The go.mod at the checkout's top gets a scan of its packages and its tools. Any other gets a scan of its tools alone.
+# A vulnerability in a module the code imports but never calls is left out. It runs at the checkout's top, as go tool
+# govulncheck, so the go.mod there pins its version. It exits non-zero when govulncheck fails.
+set -eu
+
+tools=$(go mod edit -json "$1" | jq -r '.Tool[]?.Path')
+# shellcheck disable=SC2086 # each tool is one argument.
+if [ "$1" = go.mod ]; then
+  report=$(go tool govulncheck -format json ./... $tools)
+else
+  report=$(go tool govulncheck -C "$(dirname "$1")" -format json $tools)
+fi
+
+# A finding names a function only when the code calls it. Other findings name just a module or a package.
+printf '%s\n' "$report" | jq -cs '
+  (map(.osv // empty | {key: .id, value: .summary}) | from_entries) as $summary
+  | map(.finding // empty | select(.trace[0].function))
+  | unique_by([.osv, .trace[0].module])
+  | map({id: .osv, module: .trace[0].module, at: .trace[0].version, fixed: .fixed_version,
+         summary: ($summary[.osv] // "" | gsub("\\s+"; " "))})'
