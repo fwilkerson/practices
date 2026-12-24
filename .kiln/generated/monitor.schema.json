@@ -20,11 +20,11 @@
       }
     },
     "recheck": {
-      "description": "recheck says whether the gate of the monitor's fix runs the monitor's check or gauge again. Absent or true, the gate runs it, and fails while it still finds the problem. Set it false when no fix clears the problem until the fix is deployed. kiln refuses recheck in a monitor with no command and no agent.md.",
+      "description": "recheck says whether the gate of the monitor's fix runs the monitor's check or gauge again. Absent or true, the gate runs it, and fails while it still finds the problem. The check then reads $KILN_FOUND, the path of a file that holds what the first check printed above its verdict. Set recheck false when no fix clears the problem until the fix is deployed. kiln refuses recheck in a monitor with no command and no agent.md.",
       "type": "boolean"
     },
     "mustAccept": {
-      "description": "mustAccept, when true, keeps each fix that passes on its branch until the developer runs kiln accept on it. Absent or false, a fix that passes lands on main. kiln refuses mustAccept in a monitor with no command and no agent.md.",
+      "description": "mustAccept, when true, keeps each fix that passes on its branch until the developer runs kiln accept on it. Absent or false, a fix that passes lands on main, unless its check's verdict says \"mustAccept\": true, which keeps that one fix. kiln refuses mustAccept in a monitor with no command and no agent.md.",
       "type": "boolean"
     },
     "writesTests": {
@@ -39,6 +39,10 @@
         "build-and-verify",
         "verify-first"
       ]
+    },
+    "fixes": {
+      "description": "fixes is the most fixes of the monitor at work at once, from 1 to 8, such as 2. Absent, it is 1. Above 1, the verdict of a check that asks for a fix must name what the check picked, as \"unit\", such as \"bugs/slow-start.md\". The check reads the units it must not pick in $KILN_TAKEN, the path of a file with one unit a line. A second fix starts only while the machine's load over the last minute is below its count of cores. kiln refuses fixes above 1 in a monitor with no check. kiln refuses fixes in a monitor with no command and no agent.md.",
+      "type": "integer"
     },
     "atLeast": {
       "description": "atLeast is the lowest reading of the monitor's gauge that needs no fix, such as 80. A reading below it starts a fix. In a monitor with no command and no agent.md, such a reading notifies the developer instead. A monitor with a gauge names atLeast or atMost, never both. kiln refuses atLeast in a monitor with no gauge.",
