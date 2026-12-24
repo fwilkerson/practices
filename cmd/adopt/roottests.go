@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 // testFile is the root test that calls the checks every project shares.
@@ -132,13 +134,8 @@ func (p project) printUncalled() error {
 
 // testFiles parses each test file at the root, by its name.
 func (p project) testFiles() (map[string]*ast.File, error) {
-	paths, err := filepath.Glob(filepath.Join(p.root, "*_test.go"))
-	if err != nil {
-		return nil, err
-	}
-
 	files := map[string]*ast.File{}
-	for _, path := range paths {
+	for _, path := range style.Files(p.root, "*_test.go") {
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return nil, err

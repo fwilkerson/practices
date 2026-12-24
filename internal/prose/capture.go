@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 const captureDir, captureExt = "testdata/shown/", ".txtar"
@@ -167,8 +169,7 @@ func captureText(src string) iter.Seq2[int, string] {
 }
 
 func declaresTest(dir, test string) (bool, error) {
-	files, _ := filepath.Glob(filepath.Join(dir, "*_test.go"))
-	for _, file := range files {
+	for _, file := range style.Files(dir, "*_test.go") {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return false, err

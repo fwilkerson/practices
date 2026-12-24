@@ -9,12 +9,13 @@ import (
 )
 
 // TestStaleFacts plants a package whose doc states two numbers, over two lines. One row holds, one names a number
-// the code moved, and one names a phrase the doc lacks.
+// the code moved, and one names a phrase the doc lacks. Only files that are no part of the doc hold that phrase.
 func TestStaleFacts(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "feed.go", "// Package feed reads a feed. It waits 10 s for a reply, and keeps the last\n"+
 		"// 64 KiB of each.\npackage feed\n")
 	write(t, root, "feed_test.go", "// Package feed says it retries 3 times.\npackage feed\n")
+	write(t, root, "_old.go", "// Package feed retries 3 times.\npackage feed\n")
 
 	t.Chdir(root)
 	got := failures(func(t testing.TB) {

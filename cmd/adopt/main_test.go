@@ -45,11 +45,14 @@ func TestAdopt(t *testing.T) {
 	capture.Text(t, "a second run, with nothing behind", "$ go run -mod=mod "+module+"/cmd/adopt\n"+second)
 }
 
-// TestAdoptArch adopts a module with an arch_test.go of its own, which adopt leaves as it is.
+// TestAdoptArch adopts a module with an arch_test.go of its own, which adopt leaves as it is. The module also holds a
+// test file that go test ignores, and that does not parse.
 func TestAdoptArch(t *testing.T) {
 	t.Parallel()
 	const own = "package main\n"
-	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", archFile: own})
+	root := scratch(t, map[string]string{
+		"main.go": "package main\n\nfunc main() {}\n", archFile: own, ".#arch_test.go": "an editor's lock, not Go",
+	})
 	out := adopt(t, root)
 	got := read(t, root, archFile)
 	if !claim.Holds(got == own, strings.Contains(out, "no root test calls repotest.Outside: ")) {

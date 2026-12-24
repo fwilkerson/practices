@@ -53,6 +53,15 @@ func TestStale(t *testing.T) {
 			files:    map[string]string{"shop/shop_test.go": oneTest},
 			captures: []string{"TestRun/gone.txtar", "TestRun/live.txtar", "TestRun/live/gone.txtar"},
 		},
+		"files that go test ignores": {
+			files: map[string]string{
+				"shop/shop_test.go":   oneTest,
+				"shop/.#shop_test.go": "an editor's lock, not Go",
+				"shop/_old_test.go":   "package shop\n\nimport \"testing\"\n\nfunc TestGone(t *testing.T) {}\n",
+			},
+			captures: []string{"TestGone.txtar", "TestRun.txtar"},
+			want:     []string{"TestGone.txtar"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()

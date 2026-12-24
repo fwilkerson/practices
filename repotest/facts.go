@@ -5,12 +5,12 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/fwilkerson/practices/claim"
+	"github.com/fwilkerson/practices/internal/style"
 )
 
 // Facts fails t when the package doc states a fact, such as a timeout, that the code no longer holds. Call it from a
@@ -39,9 +39,8 @@ func Facts(t testing.TB, facts map[string]bool) {
 func onOneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 func packageDoc() (string, error) {
-	files, _ := filepath.Glob("*.go")
 	var docs []string
-	for _, file := range files {
+	for _, file := range style.Files(".", "*.go") {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
 		}
