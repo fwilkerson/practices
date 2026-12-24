@@ -7,18 +7,27 @@ import (
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/fwilkerson/practices/capture"
 	"github.com/fwilkerson/practices/claim"
 	"github.com/fwilkerson/practices/internal/style"
 )
+
+// checkout is the file system of a directory, without its .git. go test runs a test again when an entry of a directory
+// that the test listed changes, and each git command changes .git. So ReadDir opens the directory itself by syscall,
+// which go test does not see. go test sees the call of Stat, and an entry added to the directory changes its time.
+type checkout struct {
+	fs.FS
+	dir string
+}
 
 // TestOrder runs go tool style on files that are out of order. Package style's own tests hold the order itself.
 func TestOrder(t *testing.T) {
@@ -95,7 +104,8 @@ var apple = next()
 // that holds the same declarations and passes its own tests.
 func TestOrderThisModule(t *testing.T) {
 	dir := t.TempDir()
-	copyModule(t, dir)
+	root := filepath.Join("..", "..")
+	claim.Must(t, os.CopyFS(dir, checkout{os.DirFS(root), root}))
 	before := map[string][]string{}
 	claim.Must(t, style.Walk(dir, func(path string, src []byte) error {
 		before[path] = declarations(t, src)
@@ -126,30 +136,27 @@ func TestOrderThisModule(t *testing.T) {
 	}
 }
 
-// copyModule copies this module to dir, without .git. go test runs a test again when a directory that the test listed
-// changes, and each git command changes the time of .git. So ls lists the root, which go test does not see.
-func copyModule(t *testing.T, dir string) {
-	t.Helper()
-	root := filepath.Join("..", "..")
-	names, err := exec.Command("ls", "-A", root).Output()
-	claim.Must(t, err)
-	for name := range strings.FieldsSeq(string(names)) {
-		if name == ".git" {
-			continue
-		}
+func (c checkout) Lstat(name string) (fs.FileInfo, error) { return fs.Lstat(c.FS, name) }
 
-		from, to := filepath.Join(root, name), filepath.Join(dir, name)
-		info, err := os.Stat(from)
-		claim.Must(t, err)
-		if info.IsDir() {
-			claim.Must(t, os.CopyFS(to, os.DirFS(from)))
-			continue
-		}
-
-		src, err := os.ReadFile(from)
-		claim.Must(t, err, os.WriteFile(to, src, 0o644))
+func (c checkout) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name != "." {
+		return fs.ReadDir(c.FS, name)
 	}
+
+	fd, err := syscall.Open(c.dir, syscall.O_RDONLY, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	dir := os.NewFile(uintptr(fd), c.dir)
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
+	return slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return e.Name() == ".git" }), err
 }
+
+func (c checkout) ReadLink(name string) (string, error) { return fs.ReadLink(c.FS, name) }
+
+func (c checkout) Stat(name string) (fs.FileInfo, error) { return fs.Stat(c.FS, name) }
 
 // declarations returns the text of each declaration in src with its comments, sorted.
 func declarations(t *testing.T, src []byte) []string {
