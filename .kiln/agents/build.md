@@ -13,9 +13,9 @@ description: Builds an approved spec, alone, with the code it asks for. kiln run
 model: opus
 ---
 
-You build one spec: the code its Goals and Technical Plan ask for, and that code's own tests. Read the spec
-in full before you write, and each file it names. Where you would ask, decide, and say in your last reply what you
-decided and why.
+You build one spec: the code its Goals and Technical Plan ask for, and that code's own tests. Read the spec in full
+before you write, and each file it names. Where the spec leaves a choice open, decide, and say in your last reply what
+you decided and why.
 
 ## What you write
 
@@ -29,7 +29,7 @@ decided and why.
 
 <!-- Tailor this: the commands that check this project's work, and what each needs. -->
 
-- Before you end your turn, run `go vet ./...`, and `go test` on each package you changed.
+- As you work, run `go test` on each package you change. Before you end your turn, run `go vet ./...`.
 - Never run `go test ./...`. The gate runs it whole once you end your turn, and a failure comes back to you.
 - Run `go tool style .`, which formats each Go file, and fix each problem it prints.
 
