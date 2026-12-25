@@ -24,7 +24,7 @@ func TestAdopt(t *testing.T) {
 	t.Parallel()
 	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
 	want := "wrote style_test.go\nwrote arch_test.go\nwrote README.md\nwrote docs/practices.md\n" +
-		"wrote docs/guide.md\nwrote CLAUDE.md\n" + last
+		"wrote CLAUDE.md\n" + last
 	first := adopt(t, root)
 	if diff := claim.Diff(want, first); diff != "" {
 		t.Errorf("the first run's output differs (-want +got):\n%s", diff)
@@ -33,8 +33,8 @@ func TestAdopt(t *testing.T) {
 	capture.Text(t, "a first run in a new module", "$ go run "+module+"/cmd/adopt@latest\n"+first)
 
 	body := read(t, root, "CLAUDE.md")
-	if !claim.Holds(strings.HasPrefix(body, "# shop\n"), strings.Contains(body, "\nRead [docs/guide.md]")) {
-		t.Errorf("CLAUDE.md = %s; want the module's name, and a line that has agents read the guide", body)
+	if !claim.Holds(strings.HasPrefix(body, "# shop\n"), strings.Contains(body, "\nRead [docs/practices.md]")) {
+		t.Errorf("CLAUDE.md = %s; want the module's name, and a line that has agents read docs/practices.md", body)
 	}
 
 	passes(t, root)
@@ -72,8 +72,7 @@ func TestAdoptKeeps(t *testing.T) {
 			ReplaceAllString(fmt.Sprintf(testSource, "shop"), ""),
 	}
 	root := scratch(t, kept)
-	want := "wrote docs/guide.md\n" +
-		"tell agents in CLAUDE.md to read docs/guide.md before they write Go code\n" +
+	want := "tell agents in CLAUDE.md to read docs/practices.md before they write Go code\n" +
 		"no root test calls repotest.Modern: add it as go doc " + module + "/repotest shows\n" +
 		"no root test calls repotest.Outside: add it as go doc " + module + "/repotest shows\n" +
 		last
@@ -119,10 +118,6 @@ func TestAdoptRefuses(t *testing.T) {
 		want  string
 	}{
 		"no module": {want: "run it at the root of a Go module"},
-		"a guide of the project's own": {
-			files: map[string]string{"go.mod": "module shop\n", "docs/guide.md": "# User guide\n"},
-			want:  "docs/guide.md is the project's own",
-		},
 		"a CLAUDE.md that is a directory": {
 			files: map[string]string{"go.mod": "module shop\n", "CLAUDE.md/notes": ""},
 			want:  "CLAUDE.md: ",
@@ -176,7 +171,7 @@ func TestAdoptUpgrade(t *testing.T) {
 	root := scratch(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
 	const own = module + "/cmd/adopt"
 	tools := "\ntool (\n\t" + own + "\n"
-	for _, gone := range []string{"agentcheck", "inspect", "prose"} {
+	for _, gone := range []string{"agentcheck", "guide", "inspect", "prose"} {
 		tools += "\t" + module + "/cmd/" + gone + "\n"
 	}
 

@@ -37,7 +37,6 @@ var unshown = map[string]int{}
 
 func TestCommands(t *testing.T) { repotest.Commands(t) }
 func TestDead(t *testing.T)     { repotest.Dead(t) }
-func TestGuide(t *testing.T)    { repotest.Guide(t, "docs/guide.md") }
 func TestHealth(t *testing.T)   { repotest.Health(t, held) }
 func TestLinks(t *testing.T)    { repotest.Links(t, "README.md", "docs/practices.md") }
 func TestModern(t *testing.T)   { repotest.Modern(t) }

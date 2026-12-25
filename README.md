@@ -1,11 +1,10 @@
 # practices
 
-A guide to writing and judging Go code, [guide.md](guide.md). Its commands and test helpers hold a project to the
-rules a tool can count. A project adds this module to its `go.mod`, and `go test` fails where the code breaks one.
+Commands and test helpers that hold a Go project to the rules a tool can count. A project adds this module to its
+`go.mod`, and `go test` fails where the code breaks one.
 
 ```text
-go.mod tool lines     go tool guide        prints guide.md
-                      go tool health       scores each file from 10 to 1, by six counted rules
+go.mod tool lines     go tool health       scores each file from 10 to 1, by six counted rules
                       go tool style        the rules gofmt leaves out, fixed where it can
                       go tool size         lines of code, test and comment for each directory, in
                                            Go, JavaScript, TypeScript, HTML, CSS, SQL and templ
@@ -29,7 +28,6 @@ wrote style_test.go
 wrote arch_test.go
 wrote README.md
 wrote docs/practices.md
-wrote docs/guide.md
 wrote CLAUDE.md
 run go test . at the root, and fix what it finds
 ```
@@ -38,7 +36,6 @@ It also adds this module to `go.mod`, and one `tool` line for each command:
 
 ```text
 tool (
-	github.com/fwilkerson/practices/cmd/guide
 	github.com/fwilkerson/practices/cmd/health
 	github.com/fwilkerson/practices/cmd/size
 	github.com/fwilkerson/practices/cmd/style
@@ -47,8 +44,8 @@ tool (
 )
 ```
 
-The sections below say what each file does. `docs/practices.md` starts with no rule, for the ones your project adds to
-the guide.
+The sections below say what each file does. `docs/practices.md` starts with no rule, for the ones your project has
+that no check holds.
 
 After an upgrade of this module, run `adopt` again, at the version your `go.mod` names. It writes only what is missing
 or behind, and prints each new check that your root tests do not call:
@@ -77,9 +74,6 @@ func Total(o Order, discount, minItems int, isNew, staff bool) int {
 ```
 
 ```text
-$ go tool guide | head -1
-# Writing and Judging a Go API
-
 $ go tool health .
 order/order.go:11: Total takes 5 parameters, over 4
 order/order.go:16: Total has a condition with 2 of && and ||
@@ -125,7 +119,6 @@ var unshown = map[string]int{}
 
 func TestCommands(t *testing.T) { repotest.Commands(t) }
 func TestDead(t *testing.T)     { repotest.Dead(t) }
-func TestGuide(t *testing.T)    { repotest.Guide(t, "docs/guide.md") }
 func TestHealth(t *testing.T)   { repotest.Health(t, held) }
 func TestLinks(t *testing.T)    { repotest.Links(t, "README.md", "docs/practices.md") }
 func TestModern(t *testing.T)   { repotest.Modern(t) }
@@ -139,16 +132,14 @@ Each failure names its fix:
 
 ```text
 $ go test .
---- FAIL: TestGuide (0.00s)
-    style_test.go:17: open docs/guide.md: no such file or directory: run go tool guide > docs/guide.md
 --- FAIL: TestHealth (0.10s)
-    style_test.go:18: go tool health's scores differ (-held +got):
+    style_test.go:17: go tool health's scores differ (-held +got):
           map[string]string{
         + 	"order/order.go": "8",
           }
 ...
 --- FAIL: TestLinks (0.00s)
-    style_test.go:19: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
+    style_test.go:18: README.md:3: the link to docs/guide.md names no file. Fix the path, or drop the link.
 ...
 ```
 
@@ -191,11 +182,8 @@ func TestFacts(t *testing.T) {
 }
 ```
 
-The project keeps a copy of the guide, so its reviewers and agents read the rules by a path. The `CLAUDE.md` that
-`adopt` writes tells agents to read it, and `docs/practices.md`, before they write Go code. Where the project has a
-`CLAUDE.md` that does not name the copy, `adopt` leaves that file alone and asks for such a line. Write the copy with
-`go tool guide > docs/guide.md`, and run that again after each upgrade of this module. `repotest.Guide` fails until
-you do.
+The `CLAUDE.md` that `adopt` writes tells agents to read `docs/practices.md` before they write Go code. Where the
+project has a `CLAUDE.md` that does not name that file, `adopt` leaves it alone and asks for such a line.
 
 ## Save what your program shows
 

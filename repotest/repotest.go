@@ -1,5 +1,5 @@
-// Package repotest holds a repository to the practices guide, with checks that fail go test. Call each check you
-// want from a test at the repository's root:
+// Package repotest holds a repository to rules that a tool can count, with checks that fail go test. Call each check
+// you want from a test at the repository's root:
 //
 //	// held is the score of each file that scores under 10.
 //	var held = map[string]string{"internal/feed/feed.go": "9"}
@@ -13,7 +13,6 @@
 //	func TestCommands(t *testing.T) { repotest.Commands(t) }
 //	func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 300}) }
 //	func TestDead(t *testing.T)    { repotest.Dead(t) }
-//	func TestGuide(t *testing.T)   { repotest.Guide(t, "docs/guide.md") }
 //	func TestHealth(t *testing.T)  { repotest.Health(t, held) }
 //	func TestLinks(t *testing.T)   { repotest.Links(t, "README.md", ".claude/agents/*.md") }
 //	func TestModern(t *testing.T)  { repotest.Modern(t) }
@@ -52,7 +51,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fwilkerson/practices"
 	"github.com/fwilkerson/practices/claim"
 	"github.com/fwilkerson/practices/internal/gocmd"
 )
@@ -67,19 +65,6 @@ var healthScore = regexp.MustCompile(`(?m)^ ?(\d+) {2}(.+)$`)
 func Dead(t testing.TB) {
 	t.Helper()
 	failOnOutput(t, "Delete each func, or call it from a test.", "golang.org/x/tools/cmd/deadcode", "-test", "./...")
-}
-
-// Guide fails t when your copy of the practices guide, at path, differs from the guide in the version that your go.mod
-// names. The people and agents who read the copy then follow the same rules as the checks.
-func Guide(t testing.TB, path string) {
-	t.Helper()
-	got, err := os.ReadFile(path)
-	switch {
-	case err != nil:
-		t.Errorf("%v: run go tool guide > %s", err, path)
-	case string(got) != practices.Guide:
-		t.Errorf("%s differs from the guide: run go tool guide > %s", path, path)
-	}
 }
 
 // Health fails t when a file's score from go tool health differs from its score in held. held lists each

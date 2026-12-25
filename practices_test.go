@@ -11,6 +11,8 @@ import (
 
 func TestCommands(t *testing.T) { repotest.Commands(t) }
 
+func TestContext(t *testing.T) { repotest.Context(t, map[string]int{"CLAUDE.md": 150}) }
+
 func TestDead(t *testing.T) { repotest.Dead(t) }
 
 // TestFetch fails on a file that go get refuses, such as one whose name holds a quote. A project then cannot
@@ -21,11 +23,10 @@ func TestFetch(t *testing.T) {
 	}
 }
 
-func TestGuide(t *testing.T)  { repotest.Guide(t, "guide.md") }
 func TestHealth(t *testing.T) { repotest.Health(t, nil) }
 func TestLinks(t *testing.T)  { repotest.Links(t, "README.md") }
 func TestModern(t *testing.T) { repotest.Modern(t) }
 func TestNames(t *testing.T)  { repotest.Names(t, "README.md") }
 func TestParams(t *testing.T) { repotest.Params(t) }
 func TestShown(t *testing.T)  { repotest.Shown(t, nil) }
-func TestStyle(t *testing.T)  { repotest.Style(t, "README.md", "guide.md") }
+func TestStyle(t *testing.T)  { repotest.Style(t, "README.md") }

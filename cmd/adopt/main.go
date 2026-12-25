@@ -1,12 +1,11 @@
-// Command adopt sets a Go module up to follow the guide that go tool guide prints. It adds tests that fail where the
-// code breaks a rule that a tool can count, and tells agents to read the guide. Run it at the module's root:
+// Command adopt sets a Go module up with the checks of package repotest. It adds tests that fail where the code breaks
+// a rule that a tool can count, and a file for the rules that none can. Run it at the module's root:
 //
 //	$ go run github.com/fwilkerson/practices/cmd/adopt@latest
 //	wrote style_test.go
 //	wrote arch_test.go
 //	wrote README.md
 //	wrote docs/practices.md
-//	wrote docs/guide.md
 //	wrote CLAUDE.md
 //	run go test . at the root, and fix what it finds
 //
@@ -15,9 +14,8 @@
 //   - go.mod: the practices module, and a tool line for each command that repotest or a developer runs
 //   - style_test.go: a root test that calls most checks of repotest
 //   - arch_test.go: a root test that calls repotest.Outside, and a place for your own rules
-//   - docs/guide.md: the guide, as go tool guide prints it
-//   - docs/practices.md: a place for your own rules, which add to the guide
-//   - CLAUDE.md: a line that tells agents to read the guide
+//   - docs/practices.md: a place for your own rules, those that no check holds
+//   - CLAUDE.md: a line that tells agents to read docs/practices.md
 //   - README.md: a title alone
 //
 // # Run it again
@@ -32,8 +30,7 @@
 // # What the project wrote
 //
 // adopt never changes a README.md, a CLAUDE.md, a docs/practices.md or an arch_test.go that the module already has.
-// Where that CLAUDE.md does not name docs/guide.md, adopt asks for a line that does. It does write over your edits to
-// docs/guide.md.
+// Where that CLAUDE.md does not name docs/practices.md, adopt asks for a line that does.
 //
 // Where a root test imports repotest, adopt writes no root test. It prints each check that your root tests lack. Where
 // it does write root tests, and yours in the same _test package already declare a name such as TestLinks, its func is
@@ -53,14 +50,12 @@
 //   - a CLAUDE.md that it cannot read
 //   - a root test that it cannot parse
 //   - a style_test.go, where no root test imports repotest
-//   - a docs/guide.md whose title is not the guide's
 //   - a .claude/settings.json with hooks for go tool agentcheck, which practices v0.13.0 removed
 //
 // It also leaves each file as it was where its go get or go mod tidy fails.
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -106,7 +101,7 @@ func (p project) adopt() error {
 		return err
 	}
 
-	if err := cmp.Or(p.refuseOtherVersion(), p.refuseOwnGuide(), p.refuseGoneHook()); err != nil {
+	if err := cmp.Or(p.refuseOtherVersion(), p.refuseGoneHook()); err != nil {
 		return err
 	}
 
@@ -120,7 +115,7 @@ func (p project) adopt() error {
 	}
 
 	// addTools ran go mod tidy too, but before the root tests imported repotest.
-	steps = append(steps, p.startDocs, p.tidy, p.updateGuide, p.instructAgents, p.printUncalled)
+	steps = append(steps, p.startDocs, p.tidy, p.instructAgents, p.printUncalled)
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return err
@@ -158,15 +153,6 @@ func (p project) write(name string, body []byte) error {
 
 func (p project) writeIfAbsent(name string, body []byte) error {
 	if _, err := os.Stat(filepath.Join(p.root, name)); !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-
-	return p.write(name, body)
-}
-
-func (p project) writeIfChanged(name string, body []byte) error {
-	held, err := p.read(name)
-	if err != nil || bytes.Equal(held, body) {
 		return err
 	}
 

@@ -16,7 +16,6 @@ import (
 
 // toolPaths are the commands that get a tool line in go.mod.
 var toolPaths = []string{
-	module + "/cmd/guide",
 	module + "/cmd/health",
 	module + "/cmd/size",
 	module + "/cmd/style",
@@ -28,6 +27,7 @@ var toolPaths = []string{
 // this module no longer has.
 var goneToolPaths = []string{
 	module + "/cmd/agentcheck",
+	module + "/cmd/guide",
 	module + "/cmd/inspect",
 	module + "/cmd/prose",
 }

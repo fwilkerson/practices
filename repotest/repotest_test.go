@@ -108,22 +108,6 @@ func TestFailOnOutput(t *testing.T) {
 	}
 }
 
-// TestGuide runs Guide on a missing copy, then on a copy that differs.
-func TestGuide(t *testing.T) {
-	t.Chdir(t.TempDir())
-	for _, state := range []string{"a missing copy", "a copy that differs"} {
-		got := failures(func(t testing.TB) {
-			Guide(t, "docs/guide.md")
-		})
-		if len(got) != 1 {
-			t.Errorf("%s: Guide reported %q, want one problem", state, got)
-		}
-
-		capture.Text(t, state, strings.Join(got, "\n"))
-		write(t, ".", "docs/guide.md", "# Guide\n")
-	}
-}
-
 // TestHealthRise holds that Health asks to raise a held score where the file now scores higher.
 func TestHealthRise(t *testing.T) {
 	fakeGo(t, "echo ' 9  order.go'; exit 1")
