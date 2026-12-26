@@ -27,9 +27,12 @@ the designs goes to the developer. Never hand it to the judges as if the brief h
 
 ## 2. Build the designs apart
 
-Make one directory with `mktemp -d "${KILN_SCRATCH:-${TMPDIR:-/tmp}}/bakeoff.XXXXXX"`, and in it a clone for each
-design, with `git clone . <path>`. Commit your own work first, since a clone holds only commits. Start three agents at
-once. Give each the brief, its clone and one starting point, and tell none of them about the others:
+Commit your own work first, since a clone holds only commits. Then make one directory with
+`mktemp -d "${KILN_SCRATCH:-${TMPDIR:-/tmp}}/bakeoff.XXXXXX"`. In it, give each design a clone, with
+`git clone . <path>`, and an empty folder for its scratch files, so that no agent writes over another's.
+
+Start three agents at once. Give each the brief, its two folders and one starting point, and tell none of them about the
+others:
 
 - **The call**: write the line that the most common caller wants to write, then the code that makes it work.
 - **The mistakes**: list what a caller could get wrong, then find the design that lets the fewest of them compile or
@@ -40,7 +43,8 @@ Hold it with two agents, or with more, when the developer says so. Each one cost
 designs apart better than many.
 
 Have each agent write its callers first. It then builds until the tests of what it changed pass, with a test for each
-requirement that goes through the interface a caller uses. It commits with `git -c commit.gpgsign=false commit`. Its
+requirement that goes through the interface a caller uses. It commits with
+`git -c commit.gpgsign=false commit`, since a sandbox may hide the signing key. Its
 reply gives the calls before and after, each exported name, and what it is least sure of.
 
 Where all of them reach the same design, the choice is settled: keep any one, and skip the judges.

@@ -1,6 +1,6 @@
 ---
 name: reader
-description: Reads one package's go doc output as a developer who knows only the project's README, and lists each sentence that stopped them. Give it two paths: the README, then the file that holds the output.
+description: "Reads one package's go doc output as a developer who knows only the project's README, and lists each sentence that stopped them. Give it two paths: the README, then the file that holds the output."
 tools: Read
 model: opus
 effort: medium
