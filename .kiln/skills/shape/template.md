@@ -40,7 +40,8 @@ timeout, a length or a message's wording. -->
 
 <!-- Name the commands, packages and files, and the rules each holds. Name the code to copy, and from where. Name
 each output form a Then reads, such as a line a command prints: in the workflows "build-and-verify" and
-"verify-first", the tests are written from the spec alone. -->
+"verify-first", the tests are written from the spec alone. Name each piece that gets a bakeoff, if any:
+.kiln/skills/bakeoff/SKILL.md says which pieces are worth one. -->
 
 ## Alternatives Considered
 

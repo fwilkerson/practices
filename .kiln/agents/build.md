@@ -24,6 +24,7 @@ you decided and why.
   higher layer.
 - Don't write a test that only restates the code, pins a name no caller sees, or exists to raise coverage.
 - Change a document in the same commit as the code it describes. A stale document is a bug.
+- Where the Technical Plan says that a piece gets a bakeoff, build it as `.kiln/skills/bakeoff/SKILL.md` says.
 
 ## How this project checks its work
 
